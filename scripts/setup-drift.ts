@@ -1,9 +1,8 @@
-// Finishes the one-time setup behind the weekly drift check: restricts the "drift"
-// environment to main, moves the local state into PostgreSQL, stores the environment's
-// secrets, plans, and runs the Drift workflow once. Safe to run again.
+// Moves the local state into the PostgreSQL database the drift check reads (the db service
+// of deploy/drift), connects this folder to it, and plans. Safe to run again.
 //
-// Reads TF_VAR_state_passphrase, PG_CONN_STR and DRIFT_GITHUB_TOKEN; the last may be left
-// unset once its secret exists. Secret values reach gh on standard input only.
+// Reads TF_VAR_state_passphrase and PG_CONN_STR. The plan uses GITHUB_TOKEN, or the token
+// gh is signed in with.
 //
 // The state is copied only into a database that holds no resources, so it never overwrites
 // one, and terraform.tfstate.pre-pg keeps a copy of the local state it was copied from.
@@ -18,21 +17,7 @@ import { defaultContext } from './lib/context.ts';
 import { parseOptions } from './lib/options.ts';
 import type { ProcessOptions, ProcessResult } from './lib/process.ts';
 import { isMain, main } from './lib/runtime.ts';
-
-const environment = 'drift';
-const workflow = 'drift.yml';
-const environmentPath = `repos/{owner}/{repo}/environments/${environment}`;
-
-// Opens GitHub's new-token form filled in. Repository access cannot be preset this way.
-export const tokenUrl = 'https://github.com/settings/personal-access-tokens/new?name=SubZeroDev+drift+check&description=Read-only+token+for+the+weekly+drift+plan&target_name=The-Running-Dev&expires_in=366&administration=read';
-
-// The API version whose dispatch response names the run it started.
-const dispatchApiVersion = '2026-03-10';
-
-interface BranchPolicy {
-  name: string;
-  type?: string;
-}
+import { withoutSecrets } from './lib/secrets.ts';
 
 export function setupDrift(ctx: Context): void {
   const { root, log } = ctx;
@@ -43,7 +28,7 @@ export function setupDrift(ctx: Context): void {
   }
   const connection = ctx.env.PG_CONN_STR;
   if (!connection) {
-    throw new Error("Set PG_CONN_STR to the state database's connection string. GitHub's runners must be able to reach the database.");
+    throw new Error("Set PG_CONN_STR to the state database's connection string, such as one through an SSH tunnel to the drift stack's database.");
   }
 
   const exec = (command: 'gh' | 'tofu', args: string[], processOptions: ProcessOptions = {}): ProcessResult => {
@@ -55,21 +40,9 @@ export function setupDrift(ctx: Context): void {
     if (result.code !== 0) throw new Error(`${what} failed with exit code ${result.code}.\n${withoutSecrets(result.stderr, [connection, passphrase])}`.trim());
     return result.stdout;
   };
-  const gh = (args: string[], processOptions: ProcessOptions = {}): string =>
-    succeeded(exec('gh', args, processOptions), `gh ${args.slice(0, 2).join(' ')}`);
   const tofu = (folder: string, args: string[], processOptions: ProcessOptions = {}): string =>
     succeeded(exec('tofu', [`-chdir=${folder}`, ...args], processOptions), `tofu ${args[0]}`);
 
-  const listPolicies = (): BranchPolicy[] =>
-    (JSON.parse(gh(['api', `${environmentPath}/deployment-branch-policies`])) as { branch_policies: BranchPolicy[] }).branch_policies;
-  const isMainBranch = (policy: BranchPolicy): boolean => policy.name === 'main' && policy.type !== 'tag';
-  const refuseOtherBranches = (policies: BranchPolicy[]): BranchPolicy[] => {
-    const others = policies.filter((policy) => !isMainBranch(policy));
-    if (others.length) {
-      throw new Error(`The ${environment} environment also allows ${others.map((policy) => policy.name).join(', ')}. Remove that under Settings, Environments, then run this again.`);
-    }
-    return policies;
-  };
   // Asked from a throwaway folder, so that looking never moves the local state.
   const resourcesInDatabase = (): number => {
     const probe = mkdtempSync(join(tmpdir(), 'drift-probe-'));
@@ -84,22 +57,7 @@ export function setupDrift(ctx: Context): void {
     }
   };
 
-  // Everything that can be refused is checked before GitHub or the local state changes.
-  const found = exec('gh', ['api', environmentPath]);
-  if (found.code !== 0 && !found.stderr.includes('HTTP 404')) succeeded(found, 'gh api');
-  const current = found.code === 0
-    ? JSON.parse(found.stdout) as { deployment_branch_policy: { custom_branch_policies: boolean } | null }
-    : undefined;
-  const restricted = current?.deployment_branch_policy?.custom_branch_policies === true;
-  if (restricted) refuseOtherBranches(listPolicies());
-  const stored = current
-    ? (JSON.parse(gh(['secret', 'list', '--env', environment, '--json', 'name'])) as { name: string }[]).map((secret) => secret.name)
-    : [];
-  const driftToken = ctx.env.DRIFT_GITHUB_TOKEN;
-  if (!driftToken && !stored.includes('DRIFT_GITHUB_TOKEN')) {
-    throw new Error(`Set DRIFT_GITHUB_TOKEN to a fine-grained token. Create it at ${tokenUrl} and choose "All repositories" under repository access.`);
-  }
-
+  // Everything that can be refused is checked before the database or the local state changes.
   log.step('Checking what the state database holds');
   const localState = join(root, 'terraform.tfstate');
   const copy = `${localState}.pre-pg`;
@@ -118,15 +76,6 @@ export function setupDrift(ctx: Context): void {
     }
   }
 
-  log.step(`Restricting the ${environment} environment to main`);
-  if (!restricted) {
-    gh(['api', '-X', 'PUT', environmentPath, '-F', 'deployment_branch_policy[protected_branches]=false', '-F', 'deployment_branch_policy[custom_branch_policies]=true']);
-  }
-  if (!refuseOtherBranches(listPolicies()).some(isMainBranch)) {
-    gh(['api', '-X', 'POST', `${environmentPath}/deployment-branch-policies`, '-f', 'name=main', '-f', 'type=branch']);
-  }
-  log.success('Only main can use its secrets.');
-
   if (count > 0) {
     log.step('Connecting this folder to the database');
     tofu(root, ['init', '-input=false'], { stdio: 'inherit' });
@@ -140,44 +89,14 @@ export function setupDrift(ctx: Context): void {
     log.success(`Moved ${moved} resources. A copy of the old state is in terraform.tfstate.pre-pg.`);
   }
 
-  log.step(`Storing the ${environment} environment's secrets`);
-  const secrets: [name: string, value: string | undefined][] = [
-    ['PG_CONN_STR', connection],
-    ['TF_STATE_PASSPHRASE', passphrase],
-    ['DRIFT_GITHUB_TOKEN', driftToken],
-  ];
-  for (const [name, value] of secrets) {
-    if (!value) {
-      log.info(`${name}: kept as it is.`);
-      continue;
-    }
-    gh(['secret', 'set', name, '--env', environment], { input: value });
-    log.success(`${name} stored.`);
-  }
-
   log.step('Planning against the database');
-  const token = ctx.env.GITHUB_TOKEN || gh(['auth', 'token']).trim();
+  const token = ctx.env.GITHUB_TOKEN || succeeded(exec('gh', ['auth', 'token']), 'gh auth token').trim();
   const plan = exec('tofu', [`-chdir=${root}`, 'plan', '-input=false', '-detailed-exitcode'], { env: { ...ctx.env, GITHUB_TOKEN: token }, stdio: 'inherit' });
   if (plan.code === 2) {
-    throw new Error('The state and secrets are in place, but GitHub differs from the definitions. Apply or update the definitions, then run this again.');
+    throw new Error('The state is in the database, but GitHub differs from the definitions. Apply or update the definitions, then run this again.');
   }
   succeeded(plan, 'tofu plan');
-
-  log.step('Running the Drift workflow');
-  const dispatched = gh(['api', '-X', 'POST', `repos/{owner}/{repo}/actions/workflows/${workflow}/dispatches`, '-H', `X-GitHub-Api-Version: ${dispatchApiVersion}`, '-f', 'ref=main']).trim();
-  const started = dispatched ? (JSON.parse(dispatched) as { workflow_run_id?: number }).workflow_run_id : undefined;
-  if (!started) throw new Error('The Drift workflow was started, but GitHub did not say which run it is. Check the Actions tab.');
-  gh(['run', 'watch', String(started), '--exit-status'], { stdio: 'inherit' });
-  log.success('The drift check passes. Keep PG_CONN_STR set for later tofu commands.');
-}
-
-// A malformed connection string makes tofu quote parts of it, password included, so such a
-// message is replaced whole. Elsewhere only the exact values are hidden.
-function withoutSecrets(text: string, secrets: string[]): string {
-  if (/parse\s+"|connection\s+(info\s+)?string|net\/url|invalid\s+URL/i.test(text)) {
-    return 'PG_CONN_STR could not be parsed. In a postgres:// URL, percent-encode special characters in the password.';
-  }
-  return secrets.reduce((hidden, secret) => hidden.replaceAll(secret, '<hidden>'), text).trim();
+  log.success('GitHub matches the definitions. Keep PG_CONN_STR set for later tofu commands.');
 }
 
 // Whether tofu init has already pointed this folder at the pg backend.

@@ -15,6 +15,8 @@ export interface ProcessOptions {
   input?: string;
   // Show the command's output as it runs, such as a tofu plan, instead of capturing it.
   stdio?: 'inherit';
+  // Milliseconds after which the command is stopped and counts as failed.
+  timeout?: number;
 }
 export type Runner = (command: string, args: string[], options?: ProcessOptions) => ProcessResult;
 
@@ -27,12 +29,17 @@ function spawn(file: string, args: readonly string[], options: ProcessOptions, w
   const result = spawnSync(file, args, {
     ...options, encoding: 'utf8', shell: false, windowsHide: true, windowsVerbatimArguments,
     maxBuffer: 32 * 1024 * 1024,
+    // A command may ignore SIGTERM, as tofu init does while its database is silent.
+    killSignal: 'SIGKILL',
   });
+  const error = result.error as NodeJS.ErrnoException | undefined;
+  // A command that has exited can still run out of time, while something it started holds its output.
+  const timedOut = error?.code === 'ETIMEDOUT';
   return {
-    code: result.status ?? 1,
+    code: timedOut ? 1 : result.status ?? 1,
     stdout: result.stdout ?? '',
-    stderr: result.stderr || result.error?.message || '',
-    found: (result.error as NodeJS.ErrnoException | undefined)?.code !== 'ENOENT',
+    stderr: timedOut ? `${result.stderr ?? ''}\nStopped after ${options.timeout} ms.`.trim() : result.stderr || error?.message || '',
+    found: error?.code !== 'ENOENT',
   };
 }
 

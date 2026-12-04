@@ -33,11 +33,11 @@ The scripts run on Windows, macOS and Linux.
 - OpenTofu: https://opentofu.org/docs/intro/install/ (`winget install OpenTofu.Tofu`, `brew install opentofu`, ...)
 - GitHub CLI, signed in: `gh auth login`
 - A state passphrase of at least 16 characters, kept somewhere safe. State and plans are encrypted with it, and they cannot be read without it.
-- A PostgreSQL database for the state, reachable from GitHub's runners for the weekly drift check. The state is encrypted before it is stored there.
+- A PostgreSQL database for the state. The [drift check stack](https://the-running-dev.github.io/SubZeroDev.GitHub/operations#run-the-drift-check-on-the-vps) in `deploy/drift` brings one, reached through an SSH tunnel. The state is encrypted before it is stored there.
 
 ```bash
 export TF_VAR_state_passphrase='<your passphrase>'
-export PG_CONN_STR='postgres://<user>:<password>@<host>/<database>?sslmode=require'
+export PG_CONN_STR='postgres://tofu:<password>@127.0.0.1:5433/tofu?sslmode=disable'
 ```
 
 ## Create a project

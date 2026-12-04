@@ -39,13 +39,19 @@ Keep the passphrase somewhere safe. Without it the state cannot be read, and Ope
 
 ### State database
 
-The state lives in PostgreSQL, through OpenTofu's `pg` backend, so the [weekly drift check](12-testing-and-ci.md#drift-detection) can read it. The backend takes its connection string from `PG_CONN_STR`; the libpq variables (`PGHOST`, `PGUSER`, `PGPASSWORD` and the rest) work too.
+The state lives in PostgreSQL, through OpenTofu's `pg` backend. The database is the one in the [drift check stack](10-operations.md#run-the-drift-check-on-the-vps) on the VPS, so the [weekly drift check](12-testing-and-ci.md#drift-detection) can read it. It listens on the VPS's loopback address only, so from another machine, open an SSH tunnel and leave it running:
 
 ```bash
-export PG_CONN_STR='postgres://<user>:<password>@<host>/<database>?sslmode=require'
+ssh -L 5433:127.0.0.1:5433 <user>@<vps>
 ```
 
-The state is encrypted before it leaves your machine, so the database only ever holds ciphertext. OpenTofu keeps it in the `terraform_remote_state` schema, which it creates on the first `tofu init`, and takes a PostgreSQL advisory lock for each command that writes state. The database must be reachable from GitHub's runners for the drift check to work.
+The backend takes its connection string from `PG_CONN_STR`; the libpq variables (`PGHOST`, `PGUSER`, `PGPASSWORD` and the rest) work too. SSH encrypts the tunnel, so the database connection inside it does not use TLS:
+
+```bash
+export PG_CONN_STR='postgres://tofu:<password>@127.0.0.1:5433/tofu?sslmode=disable'
+```
+
+The state is encrypted before it leaves your machine, so the database only ever holds ciphertext. OpenTofu keeps it in the `terraform_remote_state` schema, which it creates on the first `tofu init`, and takes a PostgreSQL advisory lock for each command that writes state.
 
 ### GitHub token
 

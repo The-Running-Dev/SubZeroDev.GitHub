@@ -14,7 +14,8 @@ scripts/
 ├── new-project.ts            Entry point: scaffold a project
 ├── new-repository.ts         Entry point: create or publish a repository
 ├── add-project-language.ts   Entry point: add a language to a project
-├── setup-drift.ts            Entry point: set up the state database and drift check
+├── setup-drift.ts            Entry point: move the state into the database
+├── drift-check.ts            Entry point: the weekly drift check, run by deploy/drift
 ├── lib/
 │   ├── context.ts            The Context passed to every entry point
 │   ├── runtime.ts            Node.js version check, main(), isMain()
@@ -24,7 +25,8 @@ scripts/
 │   ├── log.ts                Console output
 │   ├── project.ts            Languages, commands and the common generated files
 │   ├── yaml.ts               Writes repositories/*.yaml
-│   └── plan-guard.ts         The plan guards
+│   ├── plan-guard.ts         The plan guards
+│   └── secrets.ts            Hides secrets in what tofu and git print
 └── starters/
     ├── index.ts              The starters registry
     ├── names.ts              Package, crate, namespace and module names
@@ -61,6 +63,7 @@ Each entry point exports its main function, its option definitions and a `run(ar
 | `new-repository.ts` | `createRepository(options, ctx)` | `RepositoryOptions` |
 | `add-project-language.ts` | `addProjectLanguage(options, ctx)` | `LanguageOptions` |
 | `setup-drift.ts` | `setupDrift(ctx)` | None |
+| `drift-check.ts` | `checkAndReport(ctx, send)` | None |
 
 `new-project.ts` calls `createRepository` directly to publish. Other code, such as the tests and the smoke test, can import these functions instead of starting a process.
 
@@ -88,7 +91,7 @@ A refusal is thrown as an `Error` with a message that says what to do, such as `
 
 ## Running commands
 
-`run` always passes arguments directly to the program, with no shell. Text from the user, such as a description or a path, can never become shell syntax. It returns the exit code, the captured output, and whether the program was found at all. Its `input` option is written to the program's standard input, which keeps a secret out of the process list.
+`run` always passes arguments directly to the program, with no shell. Text from the user, such as a description or a path, can never become shell syntax. It returns the exit code, the captured output, and whether the program was found at all. Its `input` option is written to the program's standard input, which keeps a secret out of the process list. A command still running after its `timeout` option, in milliseconds, is killed outright, because some ignore a polite request, and counts as failed.
 
 The language table holds each command as a program and its arguments, such as `['npm', 'run', 'build']`. `formatCommand` shows it as a person would type it, `npm run build`, in README.md, CLAUDE.md, AGENTS.md and messages. `runCommand` runs it without a shell too.
 
