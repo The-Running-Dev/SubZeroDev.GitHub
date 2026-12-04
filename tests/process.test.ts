@@ -93,6 +93,21 @@ describe('runCommand', () => {
     assert.equal(result.stdout.trim(), 'a&b|c>out.txt');
   });
 
+  test('stops a program that ignores the polite request to', () => {
+    const started = Date.now();
+    const result = runCommand(['node', '-e', "process.on('SIGTERM', () => {}); setTimeout(() => {}, 20000)"], { timeout: 1000 });
+    assert.notEqual(result.code, 0);
+    assert.match(result.stderr, /Stopped after 1000 ms\./);
+    assert.ok(Date.now() - started < 15000);
+  });
+
+  test('counts a program as failed when what it started outlasts the time limit', () => {
+    const child = "require('node:child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 8000)'], { detached: true, stdio: 'inherit' }).unref()";
+    const result = runCommand(['node', '-e', child], { timeout: 3000 });
+    assert.equal(result.code, 1);
+    assert.match(result.stderr, /Stopped after 3000 ms\./);
+  });
+
   test('reports a program that is not on PATH', () => {
     const result = runCommand(['definitely-not-a-command-xyz']);
     assert.equal(result.found, false);

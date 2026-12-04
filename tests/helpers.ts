@@ -221,7 +221,7 @@ export function pathWithGraphify(t: TestContext): string {
 // test that wants it uses pathWithGraphify.
 export function testEnv(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
   const env = { ...process.env };
-  for (const name of ['TF_VAR_state_passphrase', 'TF_VAR_bootstrap_repositories', 'GITHUB_TOKEN', 'PG_CONN_STR', 'DRIFT_GITHUB_TOKEN']) delete env[name];
+  for (const name of ['TF_VAR_state_passphrase', 'TF_VAR_bootstrap_repositories', 'GITHUB_TOKEN', 'PG_CONN_STR', 'PGHOST', 'PGPASSWORD', 'DRIFT_PUSH_URL', 'DRIFT_REPOSITORY']) delete env[name];
   const path = (env.PATH ?? env.Path ?? '').split(delimiter).filter((dir) => !findExecutable('graphify', { PATH: dir })).join(delimiter);
   delete env.Path;
   return { ...env, PATH: path, ...overrides };

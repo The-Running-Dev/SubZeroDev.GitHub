@@ -164,12 +164,35 @@ jobs:
       - run: npm ci
       - run: npm run test:tofu
 
+  # Builds the drift check's image and runs its stack against a sandbox: no GitHub, no real state.
+  drift-stack:
+    name: Drift stack
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
+        with:
+          tofu_wrapper: false
+
+      - run: npm ci
+      - run: npm run smoke:drift
+
   # The one check the Main ruleset requires from this workflow, so the matrices can change
   # without touching repositories/SubZeroDev.GitHub.yaml.
   result:
     name: CI result
     if: always()
-    needs: [test, node-smoke, starter-smoke, tofu]
+    needs: [test, node-smoke, starter-smoke, tofu, drift-stack]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}

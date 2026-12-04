@@ -91,6 +91,6 @@ The provider reads its token from `GITHUB_TOKEN`. No token is stored in the conf
 
 ## Backend
 
-The backend is `pg`, declared empty in `versions.tf`. Its connection string comes from `PG_CONN_STR` or the libpq `PG*` variables, so no address or password is in the configuration. The state is encrypted before it is written, so the database holds only ciphertext. Keep a backup of the database and the passphrase together; either one alone is useless. See [State database](02-getting-started.md#state-database).
+The backend is `pg`, declared empty in `versions.tf`. The database is the `db` service of the [drift check stack](10-operations.md#run-the-drift-check-on-the-vps). Its connection string comes from `PG_CONN_STR` or the libpq `PG*` variables, so no address or password is in the configuration. The state is encrypted before it is written, so the database holds only ciphertext. Keep a backup of the database and the passphrase together; either one alone is useless. See [State database](02-getting-started.md#state-database).
 
 Git ignores `.terraform/`, `*.tfstate`, `*.tfstate.*` and `*.tfplan`, which covers any local state left from before the move to PostgreSQL.
