@@ -61,3 +61,6 @@ updates:
       # As above: the starter's engines floor is Node.js 22.
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
+      # The starter lints with typescript-eslint, which supports TypeScript below 6.1.
+      - dependency-name: typescript
+        versions: ['>=6.1.0']
