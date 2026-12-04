@@ -11,6 +11,8 @@ export interface ProcessResult {
 export interface ProcessOptions {
   cwd?: string;
   env?: NodeJS.ProcessEnv;
+  // Written to the command's standard input, for values that must not be arguments.
+  input?: string;
   // Show the command's output as it runs, such as a tofu plan, instead of capturing it.
   stdio?: 'inherit';
 }

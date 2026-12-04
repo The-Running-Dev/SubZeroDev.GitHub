@@ -14,6 +14,7 @@ scripts/
 ├── new-project.ts            Entry point: scaffold a project
 ├── new-repository.ts         Entry point: create or publish a repository
 ├── add-project-language.ts   Entry point: add a language to a project
+├── setup-drift.ts            Entry point: set up the state database and drift check
 ├── lib/
 │   ├── context.ts            The Context passed to every entry point
 │   ├── runtime.ts            Node.js version check, main(), isMain()
@@ -59,6 +60,7 @@ Each entry point exports its main function, its option definitions and a `run(ar
 | `new-project.ts` | `createProject(options, ctx)` | `ProjectOptions` |
 | `new-repository.ts` | `createRepository(options, ctx)` | `RepositoryOptions` |
 | `add-project-language.ts` | `addProjectLanguage(options, ctx)` | `LanguageOptions` |
+| `setup-drift.ts` | `setupDrift(ctx)` | None |
 
 `new-project.ts` calls `createRepository` directly to publish. Other code, such as the tests and the smoke test, can import these functions instead of starting a process.
 
@@ -86,7 +88,7 @@ A refusal is thrown as an `Error` with a message that says what to do, such as `
 
 ## Running commands
 
-`run` always passes arguments directly to the program, with no shell. Text from the user, such as a description or a path, can never become shell syntax. It returns the exit code, the captured output, and whether the program was found at all.
+`run` always passes arguments directly to the program, with no shell. Text from the user, such as a description or a path, can never become shell syntax. It returns the exit code, the captured output, and whether the program was found at all. Its `input` option is written to the program's standard input, which keeps a secret out of the process list.
 
 The language table holds each command as a program and its arguments, such as `['npm', 'run', 'build']`. `formatCommand` shows it as a person would type it, `npm run build`, in README.md, CLAUDE.md, AGENTS.md and messages. `runCommand` runs it without a shell too.
 

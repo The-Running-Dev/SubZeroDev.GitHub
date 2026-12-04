@@ -42,14 +42,30 @@ The [Drift workflow](12-testing-and-ci.md#drift-detection) runs the same plan ev
 
 ## Move the state to PostgreSQL
 
-Before the `pg` backend, the state was the local `terraform.tfstate`. To move an existing local state into the database once, with the passphrase and `PG_CONN_STR` set:
+Before the `pg` backend, the state was the local `terraform.tfstate`. `scripts/setup-drift.ts` moves it into the database and sets up the [drift check](12-testing-and-ci.md#drift-detection). It needs two things you create yourself:
 
-```bash
-tofu init -migrate-state
-tofu plan
+- a PostgreSQL database that GitHub's runners can reach;
+- a [fine-grained token](https://github.com/settings/personal-access-tokens/new?name=SubZeroDev+drift+check&description=Read-only+token+for+the+weekly+drift+plan&target_name=The-Running-Dev&expires_in=366&administration=read) for the drift check. The link fills in everything except repository access: choose **All repositories**.
+
+With `TF_VAR_state_passphrase` set, enter the other two without leaving them in the shell history, then run the script. In PowerShell 7:
+
+```powershell
+$env:PG_CONN_STR = Read-Host -MaskInput 'PG_CONN_STR'
+$env:DRIFT_GITHUB_TOKEN = Read-Host -MaskInput 'DRIFT_GITHUB_TOKEN'
+node scripts/setup-drift.ts
 ```
 
-Answer `yes` when OpenTofu asks to copy the state. The state stays encrypted with the same passphrase. When the plan shows no changes, keep `terraform.tfstate` and `terraform.tfstate.backup` somewhere safe for a while, then delete them from the repository folder.
+The script:
+
+1. Limits the `drift` environment to `main`, creating it if needed. It refuses if the environment also allows another branch or tag.
+2. Moves `terraform.tfstate` into the database, keeping a copy in `terraform.tfstate.pre-pg`. It copies only into a database that holds no resources. It refuses when both the database and a folder not yet using it hold state, or when an earlier `terraform.tfstate.pre-pg` differs.
+3. Stores the three environment secrets, passing each value to `gh` on standard input.
+4. Runs `tofu plan`, and stops if GitHub differs from the definitions.
+5. Starts the Drift workflow on `main` and waits for it to pass.
+
+The state stays encrypted with the same passphrase. Running the script again is safe: it leaves a populated database alone and stores the secrets again, keeping the stored `DRIFT_GITHUB_TOKEN` when that variable is not set. Rerun it with a new value to replace the token, which expires after a year, or the connection string. A new connection string must reach a database that already holds the state, such as the same database with a new password, or a restored copy of it.
+
+Keep `PG_CONN_STR` set wherever you run `tofu`. Keep `terraform.tfstate.pre-pg` and `terraform.tfstate.backup` somewhere safe for a while, then delete them from the repository folder.
 
 ## Bring an existing repository under management
 

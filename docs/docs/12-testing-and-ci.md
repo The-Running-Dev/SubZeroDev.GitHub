@@ -31,6 +31,7 @@ Run `npm ci` once first. The scripts run TypeScript directly, so there is no bui
 | `tests/new-project.test.ts` | `new-project.ts` end to end, in throwaway folders. |
 | `tests/new-repository.test.ts` | `new-repository.ts`, its plan guards and the publish flow, against the `tofu` stand-in and a local bare `origin`. |
 | `tests/add-project-language.test.ts` | Planning, conflicts and idempotence of `add-project-language.ts`. |
+| `tests/setup-drift.test.ts` | `setup-drift.ts` with `gh` and `tofu` both faked: the order of its steps, its refusals, and that secret values never appear in arguments or output. |
 | `tests/test-documentation.test.ts` | `build/Test-Documentation.ps1` against Markdown fixtures with its own rules file: link targets, heading anchors, terminology warnings and the generated-file check. Skipped where `pwsh` is not installed. |
 
 `tests/helpers.ts` holds the shared fixtures: temporary folders removed after each test, a copy of `scripts/` with an empty `repositories/` for running a CLI, a memory log, Git helpers, and `tofuMock`, a recording stand-in that returns canned plans and outputs. The entry points take a `Context`, so the tests pass these in place of the real process runner; see [Script internals](13-script-internals.md#context).
@@ -110,6 +111,8 @@ The job runs in the `drift` environment, which holds its three secrets and allow
 | `PG_CONN_STR` | The state database connection string. |
 | `TF_STATE_PASSPHRASE` | The state passphrase, passed as `TF_VAR_state_passphrase`. |
 | `DRIFT_GITHUB_TOKEN` | A fine-grained token for all `The-Running-Dev` repositories with read-only Administration and Metadata, passed as `GITHUB_TOKEN`. Reading rulesets needs Administration. |
+
+`node scripts/setup-drift.ts` creates the environment and stores these secrets; see [Move the state to PostgreSQL](10-operations.md#move-the-state-to-postgresql). The token expires after at most a year, and the job then fails until it is replaced.
 
 The workflow starts from `permissions: {}` and asks only for `contents: read`. As with CI, GitHub emails a failed scheduled run to whoever last changed the schedule.
 
