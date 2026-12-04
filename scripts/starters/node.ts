@@ -35,6 +35,7 @@ export function nodeStarter(log: Log, projectPath: string, projectName: string):
     "target": "ES2022",
     "module": "NodeNext",
     "lib": ["ES2022"],
+    "types": ["node"],
     "outDir": "./dist",
     "rootDir": "./src",
     "declaration": true,
