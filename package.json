@@ -17,7 +17,7 @@
     "smoke:starter": "node tests/starter-smoke.ts"
   },
   "devDependencies": {
-    "@types/node": "^22.18.0",
+    "@types/node": "^22.20.7",
     "oxlint": "^1.96.0",
     "oxlint-tsgolint": "^7.0.2005",
     "typescript": "^7.0.2"
