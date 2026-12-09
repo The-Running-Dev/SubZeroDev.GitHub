@@ -187,8 +187,9 @@ jobs:
       - run: npm ci
       - run: npm run smoke:drift
 
-  # actionlint over this repository's workflows and the ones the starters write. The runner
-  # image includes shellcheck, which actionlint runs on the run: steps.
+  # actionlint over this repository's workflows and the ones the starters write, with each
+  # starter's call to a shared workflow checked against that workflow's inputs at the ref the
+  # starter names. The runner image includes shellcheck, which actionlint runs on run: steps.
   workflow-lint:
     name: Workflow lint
     runs-on: ubuntu-latest

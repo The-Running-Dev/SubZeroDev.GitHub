@@ -19,7 +19,7 @@ None of the tests touch GitHub, a token or the real state. The script tests run 
 | `npm run smoke` | `tests/node-smoke.ts`: a real Node.js project, built, tested, linted and started. | Node.js, Git, npm registry access |
 | `npm run smoke:starter -- <language>` | `tests/starter-smoke.ts`: the same for `csharp`, `rust`, `java` or `go`. | Node.js, Git, the language's toolchain and registry access |
 | `npm run smoke:drift` | `tests/drift-smoke.ts`: the drift check stack, built and run for real against a sandbox configuration. | Node.js, Git, OpenTofu, Docker with Compose, image registry access |
-| `npm run lint:workflows` | `tests/workflow-lint.ts`: actionlint over this repository's workflows and the ones the starters write. | Node.js, actionlint, and shellcheck to check `run:` steps |
+| `npm run lint:workflows` | `tests/workflow-lint.ts`: actionlint over this repository's workflows and the ones the starters write, with the starters' calls checked against the shared workflows they call. | Node.js, actionlint, access to `raw.githubusercontent.com`, and shellcheck to check `run:` steps |
 | `npm run check:typescript-hold` | `scripts/check-typescript-hold.ts`: fails once the latest `typescript-eslint` supports the TypeScript version Dependabot holds the starter below. | Node.js, npm registry access |
 
 Run `npm ci` once first. The scripts run TypeScript directly, so there is no build step.
@@ -99,7 +99,9 @@ It removes its containers, volume, image and folders afterwards.
 
 ## Workflow lint
 
-`npm run lint:workflows` runs [actionlint](https://github.com/rhysd/actionlint) over `.github/workflows/` and over each workflow a starter can write: the C# starter's `dotnet.yml`, with and without `--publish`, written to a temporary folder that is deleted afterwards. actionlint checks the workflow syntax, expressions, `needs`, the inputs of known actions and, where shellcheck is installed, the `run:` scripts. It does not fetch a reusable workflow from another repository, so the inputs `dotnet.yml` passes to the shared .NET workflow are checked for their shape only.
+`npm run lint:workflows` runs [actionlint](https://github.com/rhysd/actionlint) over `.github/workflows/` and over each workflow a starter can write: the C# starter's `dotnet.yml`, with and without `--publish`, written to a temporary folder that is deleted afterwards. actionlint checks the workflow syntax, expressions, `needs`, the inputs of known actions and, where shellcheck is installed, the `run:` scripts.
+
+actionlint does not fetch a reusable workflow from another repository, so on its own it cannot check the inputs `dotnet.yml` passes to the shared .NET workflow, `The-Running-Dev/GitHub-ActionTemplates/.github/workflows/dotnet.yml@v2`. The script downloads each workflow a starter calls, at the ref the starter names, saves it beside the starter's workflow and points the call at that copy. actionlint then reports an input the shared workflow does not declare, a required input the call leaves out, and a value of the wrong type. So a change to the shared workflow that would break new C# projects fails here, on the next pull request or weekly run. A probe that passes an undefined input must fail, which shows the inputs are really checked.
 
 ## Continuous integration
 
