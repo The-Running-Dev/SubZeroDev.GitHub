@@ -19,6 +19,7 @@ None of the tests touch GitHub, a token or the real state. The script tests run 
 | `npm run smoke` | `tests/node-smoke.ts`: a real Node.js project, built, tested, linted and started. | Node.js, Git, npm registry access |
 | `npm run smoke:starter -- <language>` | `tests/starter-smoke.ts`: the same for `csharp`, `rust`, `java` or `go`. | Node.js, Git, the language's toolchain and registry access |
 | `npm run smoke:drift` | `tests/drift-smoke.ts`: the drift check stack, built and run for real against a sandbox configuration. | Node.js, Git, OpenTofu, Docker with Compose, image registry access |
+| `npm run lint:workflows` | `tests/workflow-lint.ts`: actionlint over this repository's workflows and the ones the starters write. | Node.js, actionlint, and shellcheck to check `run:` steps |
 | `npm run check:typescript-hold` | `scripts/check-typescript-hold.ts`: fails once the latest `typescript-eslint` supports the TypeScript version Dependabot holds the starter below. | Node.js, npm registry access |
 
 Run `npm ci` once first. The scripts run TypeScript directly, so there is no build step.
@@ -96,6 +97,10 @@ Like the Node smoke test, it refuses to run if the scaffolder calls `tofu` or `g
 
 It removes its containers, volume, image and folders afterwards.
 
+## Workflow lint
+
+`npm run lint:workflows` runs [actionlint](https://github.com/rhysd/actionlint) over `.github/workflows/` and over each workflow a starter can write: the C# starter's `dotnet.yml`, with and without `--publish`, written to a temporary folder that is deleted afterwards. actionlint checks the workflow syntax, expressions, `needs`, the inputs of known actions and, where shellcheck is installed, the `run:` scripts. It does not fetch a reusable workflow from another repository, so the inputs `dotnet.yml` passes to the shared .NET workflow are checked for their shape only.
+
 ## Continuous integration
 
 `.github/workflows/ci.yml` runs on pushes to `main`, on pull requests to `main`, every Monday at 06:17 UTC, and by hand. The weekly run catches a starter broken by a new toolchain or runner image even when nothing here has changed. GitHub emails a failed scheduled run to whoever last changed the schedule, and turns the schedule off after 60 days without activity in the repository.
@@ -107,6 +112,7 @@ It removes its containers, volume, image and folders afterwards.
 | `Starter smoke` | Ubuntu, Windows and macOS × `csharp`, `rust`, `java` and `go`, Node.js 24 | The toolchain from `setup-dotnet`, `setup-java`, `setup-go` or the runner's rustup, a `~/.nuget/packages` cache for C# keyed on `scripts/starters/versions/CSharpStarter.csproj` and a `~/.m2/repository` cache for Java keyed on `scripts/starters/versions/pom.xml`, then `npm ci`, `npm run smoke:starter -- <language>` |
 | `OpenTofu` | Ubuntu, Node.js 24, OpenTofu from `opentofu/setup-opentofu` | `npm ci`, `npm run test:tofu` |
 | `Drift stack` | Ubuntu, Node.js 24, OpenTofu from `opentofu/setup-opentofu`, the runner's Docker | `npm ci`, `npm run smoke:drift` |
+| `Workflow lint` | Ubuntu, Node.js 24, the runner's shellcheck | actionlint downloaded from its release and checked against a pinned SHA-256, then `npm run lint:workflows`. The version and checksum are in the job; Dependabot does not move them. |
 | `TypeScript hold` | Ubuntu, Node.js 24; the weekly run and runs by hand only | `npm run check:typescript-hold` |
 | `CI result` | Ubuntu, after the other jobs apart from `TypeScript hold` | Fails unless each of those jobs passed. |
 
