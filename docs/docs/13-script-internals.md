@@ -16,6 +16,7 @@ scripts/
 ├── add-project-language.ts   Entry point: add a language to a project
 ├── setup-drift.ts            Entry point: move the state into the database
 ├── drift-check.ts            Entry point: the weekly drift check, run by deploy/drift
+├── check-typescript-hold.ts  Entry point: whether the starter's TypeScript hold can move
 ├── lib/
 │   ├── context.ts            The Context passed to every entry point
 │   ├── runtime.ts            Node.js version check, main(), isMain()
@@ -64,6 +65,7 @@ Each entry point exports its main function, its option definitions and a `run(ar
 | `add-project-language.ts` | `addProjectLanguage(options, ctx)` | `LanguageOptions` |
 | `setup-drift.ts` | `setupDrift(ctx)` | None |
 | `drift-check.ts` | `checkAndReport(ctx, send)` | None |
+| `check-typescript-hold.ts` | `checkHold(ctx, send)` | None |
 
 `new-project.ts` calls `createRepository` directly to publish. Other code, such as the tests and the smoke test, can import these functions instead of starting a process.
 

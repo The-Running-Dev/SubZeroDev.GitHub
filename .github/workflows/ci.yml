@@ -187,6 +187,27 @@ jobs:
       - run: npm ci
       - run: npm run smoke:drift
 
+  # Dependabot holds the starter's TypeScript below what typescript-eslint supports. This fails
+  # once typescript-eslint supports the held version, so the hold can move. It asks the npm
+  # registry, so it runs only weekly and by hand, and stays out of the CI result.
+  typescript-hold:
+    name: TypeScript hold
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - run: npm run check:typescript-hold
+
   # The one check the Main ruleset requires from this workflow, so the matrices can change
   # without touching repositories/SubZeroDev.GitHub.yaml.
   result:
