@@ -44,6 +44,30 @@ function actionlint(files: string[], cwd: string): ProcessResult {
 
 const output = (result: ProcessResult): string => `${result.stdout}${result.stderr}`.trim();
 
+// Downloads url as text. A network error, a timeout, 429 or a 5xx is tried again, up to three
+// attempts 5 and then 15 seconds apart, so a brief outage of the host does not fail the job;
+// any other status, such as 404 for a ref that does not exist, fails at once.
+async function download(url: string, label: string): Promise<string> {
+  const waits = [5_000, 15_000];
+  for (let attempt = 1; ; attempt++) {
+    let problem: string;
+    let retry = true;
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
+      if (response.ok) return await response.text();
+      problem = `HTTP ${response.status}`;
+      retry = response.status === 429 || response.status >= 500;
+    } catch (error) {
+      problem = (error as Error).message;
+    }
+    if (!retry) throw new Error(`Could not download ${label} from ${url}: ${problem}`);
+    const wait = waits[attempt - 1];
+    if (wait === undefined) throw new Error(`Could not download ${label} from ${url} after ${attempt} attempts: ${problem}`);
+    console.warn(`Downloading ${label} failed (${problem}); trying again in ${wait / 1000} seconds.`);
+    await new Promise((resolve) => setTimeout(resolve, wait));
+  }
+}
+
 // Saves each workflow the content calls in another repository into folder, once per
 // repository, path and ref, and returns the content with each call pointing at its copy.
 async function localizeCalls(content: string, folder: string, saved: Map<string, string>): Promise<string> {
@@ -51,10 +75,8 @@ async function localizeCalls(content: string, folder: string, saved: Map<string,
     const key = `${repository}/${path}@${ref}`;
     if (saved.has(key)) continue;
     const url = `https://raw.githubusercontent.com/${repository}/${ref}/${path}`;
-    const response = await fetch(url, { signal: AbortSignal.timeout(30_000) });
-    if (!response.ok) throw new Error(`Could not download ${key} from ${url}: HTTP ${response.status}`);
     const file = `called-${saved.size + 1}-${path.split('/').pop()}`;
-    writeFileSync(join(folder, file), await response.text());
+    writeFileSync(join(folder, file), await download(url, key));
     saved.set(key, file);
   }
   return content.replace(remoteCall, (_line, prefix: string, repository: string, path: string, ref: string) =>
