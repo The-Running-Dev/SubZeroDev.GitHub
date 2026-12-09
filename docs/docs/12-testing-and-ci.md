@@ -34,7 +34,7 @@ Run `npm ci` once first. The scripts run TypeScript directly, so there is no bui
 | `tests/add-project-language.test.ts` | Planning, conflicts and idempotence of `add-project-language.ts`. |
 | `tests/setup-drift.test.ts` | `setup-drift.ts` with `gh` and `tofu` both faked: the order of its steps, its refusals, and that secret values never appear in arguments or output. |
 | `tests/drift-check.test.ts` | `drift-check.ts` with `git`, `tofu`, the clock and the monitor faked: the schedule, the commands, what is reported, and that neither plan values nor secrets are. |
-| `tests/test-documentation.test.ts` | `build/Test-Documentation.ps1` against Markdown fixtures with its own rules file: link targets, heading anchors, terminology warnings and the generated-file check. Skipped where `pwsh` is not installed. |
+| `tests/test-documentation.test.ts` | `build/Test-Documentation.ps1` against Markdown fixtures with its own rules file: link targets, heading anchors, terminology warnings and the generated-file check. Skipped where `pwsh` is not installed. A run that ends with no exit code, as when PowerShell crashes while starting, is repeated once. |
 
 `tests/helpers.ts` holds the shared fixtures: temporary folders removed after each test, a copy of `scripts/` with an empty `repositories/` for running a CLI, a memory log, Git helpers, and `tofuMock`, a recording stand-in that returns canned plans and outputs. The entry points take a `Context`, so the tests pass these in place of the real process runner; see [Script internals](13-script-internals.md#context).
 

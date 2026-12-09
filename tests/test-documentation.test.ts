@@ -34,13 +34,20 @@ function write(folder: string, files: Record<string, string>): void {
 }
 
 // Writes the files into a docs/ folder and runs the gate over it with the given rules.
-function gate(t: TestContext, files: Record<string, string>, options: { args?: string[]; settings?: string } = {}): Promise<GateResult> {
+async function gate(t: TestContext, files: Record<string, string>, options: { args?: string[]; settings?: string } = {}): Promise<GateResult> {
   const folder = tempDir(t);
   const docs = join(folder, 'docs');
   write(docs, files);
   const settings = join(folder, 'rules.psd1');
   writeFileSync(settings, options.settings ?? rules);
   const args = ['-NoProfile', '-NonInteractive', '-File', script, '-Path', docs, '-SettingsPath', settings, ...(options.args ?? [])];
+  // PowerShell now and then crashes while starting on a CI runner and ends with no exit code.
+  // That is not the gate's answer, which always comes with a code, so it runs once more.
+  const result = await runPwsh(args);
+  return result.code === null ? runPwsh(args) : result;
+}
+
+function runPwsh(args: string[]): Promise<GateResult> {
   return new Promise((resolve, reject) => {
     const child = spawn(pwsh!, args, { stdio: ['ignore', 'pipe', 'pipe'] });
     let output = '';
