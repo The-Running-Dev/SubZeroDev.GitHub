@@ -62,5 +62,6 @@ updates:
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
       # The starter lints with typescript-eslint, which supports TypeScript below 6.1.
+      # scripts/check-typescript-hold.ts reads this entry and fails the weekly CI run once it can move.
       - dependency-name: typescript
         versions: ['>=6.1.0']

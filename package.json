@@ -14,7 +14,8 @@
     "test:tofu": "node --test tests/tofu.integration.ts",
     "smoke": "node tests/node-smoke.ts",
     "smoke:drift": "node tests/drift-smoke.ts",
-    "smoke:starter": "node tests/starter-smoke.ts"
+    "smoke:starter": "node tests/starter-smoke.ts",
+    "check:typescript-hold": "node scripts/check-typescript-hold.ts"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",
