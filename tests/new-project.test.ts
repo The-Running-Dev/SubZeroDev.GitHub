@@ -77,6 +77,12 @@ describe('createProject --local-only', () => {
     });
   }
 
+  test('with --publish tells how to publish it later with --publish', (t) => {
+    const { create, ctx } = setup(t);
+    create({ language: 'csharp', localOnly: true, skipValidation: true, publish: true });
+    assert.match((ctx.log as unknown as { text(): string }).text(), /new-repository\.ts --name Example\.Project --path '.+' --publish/);
+  });
+
   test('never touches the repositories folder', (t) => {
     const { create, root } = setup(t);
     create({ language: 'node', localOnly: true, skipValidation: true });
@@ -340,6 +346,26 @@ describe('createProject end to end, with GitHub stood in for', () => {
     assert.match(read(join(root, 'repositories', `${name}.yaml`)), /auto_init: false/);
     assert.equal(git(remote, 'rev-parse', 'refs/heads/main'), git(project, 'rev-parse', 'HEAD'));
     assert.ok(!existsSync(join(project, 'package.json')));
+  });
+
+  test('with --publish writes publish: true, a nuget.org workflow, and prints the nuget.org policy', (t) => {
+    const { create, ctx, root, project } = publishing(t);
+    create({ language: 'csharp', skipValidation: true, publish: true });
+
+    assert.match(read(join(root, 'repositories', `${name}.yaml`)), /^publish: true$/m);
+    const workflow = read(join(project, '.github', 'workflows', 'dotnet.yml'));
+    assert.match(workflow, /^ {6}nuget-source: nuget\.org$/m);
+    assert.match(workflow, /^ {6}environment: release$/m);
+    assert.ok(lines(git(project, 'ls-files')).includes('.github/workflows/dotnet.yml'));
+    const output = (ctx.log as unknown as { text(): string }).text();
+    assert.match(output, /Repository: +Example\.Project\n +Workflow file: +dotnet\.yml\n +Environment: +release/);
+  });
+
+  test('without --publish prints no nuget.org policy', (t) => {
+    const { create, ctx, root } = publishing(t);
+    create({ language: 'csharp', skipValidation: true });
+    assert.doesNotMatch(read(join(root, 'repositories', `${name}.yaml`)), /publish/);
+    assert.doesNotMatch((ctx.log as unknown as { text(): string }).text(), /nuget\.org/);
   });
 
   test('with --plan-only scaffolds and commits, applies nothing, and removes the definition', (t) => {

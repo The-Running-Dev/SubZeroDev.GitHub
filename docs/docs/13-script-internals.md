@@ -27,6 +27,7 @@ scripts/
 │   ├── project.ts            Languages, commands and the common generated files
 │   ├── yaml.ts               Writes repositories/*.yaml
 │   ├── plan-guard.ts         The plan guards
+│   ├── publishing.ts         nuget.org trusted publishing names and the policy to print
 │   └── secrets.ts            Hides secrets in what tofu and git print
 └── starters/
     ├── index.ts              The starters registry
@@ -105,7 +106,7 @@ On Windows, `npm` and `mvn` are batch files, `npm.cmd` and `mvn.cmd`, and Node.j
 
 `writeProjectFile(projectPath, relativePath, content)` creates any missing folders, then writes the content as UTF-8 without a byte order mark, with CRLF turned into LF and exactly one trailing newline. It skips a file that already exists, with a warning, unless `force` is set.
 
-`repositoryYaml` in `yaml.ts` writes definitions by hand, with no YAML library. Every string is single-quoted, so a topic such as `yes` or `1.0` stays a string. Topics are lowercased, empty lists are left out, and `auto_init: false` is written only for a repository published from a folder. See [Repository definitions](04-repository-definitions.md).
+`repositoryYaml` in `yaml.ts` writes definitions by hand, with no YAML library. Every string is single-quoted, so a topic such as `yes` or `1.0` stays a string. Topics are lowercased, empty lists are left out, `auto_init: false` is written only for a repository published from a folder, and `publish: true` only with `--publish`. See [Repository definitions](04-repository-definitions.md).
 
 ## Starters
 

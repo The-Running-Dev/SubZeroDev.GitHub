@@ -22,6 +22,7 @@ required_checks:
   - context: 'build / Result'
     integration_id: 15368
 auto_init: true             # false when an existing history will be pushed
+publish: true               # adds the release environment for nuget.org
 ```
 
 | Key | Type | Default | Meaning |
@@ -32,6 +33,7 @@ auto_init: true             # false when an existing history will be pushed
 | `topics` | list of strings | None | GitHub topics. GitHub accepts only lowercase topics. |
 | `required_checks` | list of `{context, integration_id}` | None | Status checks the default branch requires. `integration_id` is optional; 15368 is GitHub Actions. |
 | `auto_init` | boolean | `true` | Whether GitHub creates an initial commit. Must be `false` when a local history will be pushed. |
+| `publish` | boolean | `false` | Whether the repository gets the `release` environment that nuget.org trusted publishing uses. See [Release environment](03-repository-standard.md#release-environment). |
 
 A key that is left out falls back to the module's default. `main.tf` reads each key with `try(...)` and passes `null` for a missing one, and the module variables are non-nullable, so `null` becomes the default.
 
@@ -44,6 +46,7 @@ A key that is left out falls back to the module's default. `main.tf` reads each 
 - Topics are lowercased.
 - A `--required-check` of `context@id` becomes a `context` and a numeric `integration_id`. An id that is not a whole number is refused before anything is written.
 - `auto_init: false` is added when the repository is published from an existing folder with `--path`.
+- `publish: true` is added with `--publish`, and left out otherwise.
 
 For example, the definition of this repository:
 

@@ -22,5 +22,9 @@ module "repository" {
   topics          = try(each.value.topics, null)
   auto_init       = try(each.value.auto_init, null)
   required_checks = try(each.value.required_checks, null)
+  publish         = try(each.value.publish, null)
   enforcement     = contains(var.bootstrap_repositories, each.key) ? "disabled" : "active"
+
+  # The owner is a user account, so its own approval gates a release.
+  release_reviewer = var.owner
 }

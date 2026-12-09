@@ -45,6 +45,7 @@ node scripts/new-project.ts --name SubZeroDev.Thing --language node --descriptio
 | `--skip-language-starter` | Off | Write the common files and commands, but no starter files. |
 | `--skip-validation` | Off | Skip running the build and test commands. |
 | `--graphify-hook` | Off | Also install Graphify's rebuild hooks. Requires Graphify on `PATH`. |
+| `--publish` | Off | Set up nuget.org trusted publishing: the C# workflow publishes to nuget.org, and the repository gets the `release` environment. See [Publish to nuget.org](06-new-repository.md#publish-to-nugetorg). |
 | `--local-only` | Off | Scaffold and commit, but do not create the GitHub repository. |
 | `--plan-only` | Off | Scaffold and commit, then show the GitHub plan without applying it. |
 

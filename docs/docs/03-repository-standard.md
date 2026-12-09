@@ -41,12 +41,19 @@ The `github_repository.this` resource sets the following.
 | Visibility | `public` | `visibility` (`public` or `private`) |
 | Topics | None | `topics` |
 | Initial commit | Created | `auto_init` |
+| Release environment | None | `publish` |
 
 See [Repository definitions](04-repository-definitions.md) for the file format.
 
 ### Archive on destroy
 
 `archive_on_destroy = true`. When a definition is removed, the apply archives the repository on GitHub instead of deleting it. The history, issues and pull requests all stay; the repository becomes read-only and is no longer managed.
+
+### Release environment
+
+With `publish: true` the module adds a `release` environment for nuget.org trusted publishing. It deploys only from `main` and from `v*` tags (`github_repository_environment_deployment_policy.release_branch` and `release_tag`). On a public repository the owner account is its required reviewer, so every publish waits for an approval. A private repository gets the environment without a reviewer, because GitHub allows required reviewers on private repositories only on paid organization plans.
+
+The nuget.org trusted publishing policy that trusts this environment cannot be created by any API. `new-repository.ts --publish` prints the values to enter at nuget.org; see [Publish to nuget.org](06-new-repository.md#publish-to-nugetorg).
 
 ## The Main ruleset
 

@@ -21,6 +21,7 @@ node scripts/new-repository.ts --name SubZeroDev.Thing --description 'Does a thi
 | `--topics` | None | Topics, lowercased. Repeat the option or separate values with commas. |
 | `--required-check` | None | `context` or `context@integration_id`. Repeatable. |
 | `--path` | None | An existing local repository whose `main` branch becomes the initial history. |
+| `--publish` | Off | Add the `release` environment for nuget.org trusted publishing, and print the nuget.org policy to create. See [Publish to nuget.org](#publish-to-nugetorg). |
 | `--plan-only` | Off | Show the plan and stop. Nothing is applied, and the definition is put back as it was. |
 | `--force` | Off | Overwrite an existing definition, and allow a plan that destroys or replaces resources. |
 | `--target-scoped` | Off | Allow only this repository's creation and ruleset activation in each plan. See [Plan guards](08-plan-guards.md). |
@@ -71,6 +72,21 @@ node scripts/new-repository.ts --name SubZeroDev.Thing --required-check 'build /
 ```
 
 The part before `@` is the check's name as GitHub reports it. The part after `@` is the numeric id of the app that must report it; 15368 is GitHub Actions. Leave out `@id` to accept the check from any app.
+
+## Publish to nuget.org
+
+`--publish` writes `publish: true` into the definition, so the apply also creates the `release` environment with its `main` and `v*` deployment policies; see [Release environment](03-repository-standard.md#release-environment). After the apply, the script prints the trusted publishing policy to add at https://www.nuget.org/account/trustedpublishing, signed in as `therunningdev`:
+
+```text
+Repository owner: The-Running-Dev
+Repository:       <name>
+Workflow file:    dotnet.yml
+Environment:      release
+```
+
+The owner is `TF_VAR_owner` when it is set. nuget.org has no API for these policies, so this one step stays manual. Nothing is printed with `--plan-only`.
+
+These are the conventions for every new repository: the caller workflow is `.github/workflows/dotnet.yml`, which calls the shared `The-Running-Dev/GitHub-ActionTemplates/.github/workflows/dotnet.yml@v2`; the environment is `release`; and the package owner is the `therunningdev` profile. A nuget.org policy names the caller workflow, not the shared one, so a repository that names its caller differently needs a policy with that name. Existing repositories keep their own policies. The C# starter of `new-project.ts --publish` writes a caller that matches; see [Generated projects](11-generated-projects.md#c).
 
 ## Preview with --plan-only
 

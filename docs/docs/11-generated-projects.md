@@ -111,6 +111,7 @@ Each of the other starters is the same small application: a greeting function, a
 | `.editorconfig` | UTF-8, LF, four-space C# and two-space XML and JSON. `dotnet format` reads it. |
 | `src/<name>.csproj`, `src/Greeting.cs`, `src/Program.cs` | The console app, in the namespace made from the project name (`SubZeroDev.Thing`). |
 | `tests/<name>.Tests.csproj`, `tests/GreetingTests.cs` | The xUnit v3 test project. |
+| `.github/workflows/dotnet.yml` | Calls the shared `The-Running-Dev/GitHub-ActionTemplates/.github/workflows/dotnet.yml@v2` with coverage and packing on, for pushes to `main`, `v*` tags and pull requests. Packages go to GitHub Packages; the `nuget-source: nuget.org`, `nuget-user: therunningdev` and `environment: release` lines are commented out. With `--publish` they are active, so a `v*` tag publishes to nuget.org through trusted publishing. |
 
 ### Rust
 

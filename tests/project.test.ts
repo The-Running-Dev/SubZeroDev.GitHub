@@ -260,6 +260,28 @@ describe('runLanguageStarter', () => {
     for (const [id, version] of pairs) assert.ok(tests.includes(`<PackageReference Include="${id}" Version="${version}" />`), id);
   });
 
+  test('writes the C# workflow for GitHub Packages, with nuget.org commented out', (t) => {
+    const path = tempDir(t);
+    runLanguageStarter(memoryLog(), 'csharp', path, 'SubZeroDev.Thing');
+    const workflow = read(path, '.github/workflows/dotnet.yml');
+    assert.match(workflow, /uses: The-Running-Dev\/GitHub-ActionTemplates\/\.github\/workflows\/dotnet\.yml@v2$/m);
+    assert.match(workflow, /^ {6}pack: true$/m);
+    assert.match(workflow, /^ {6}# nuget-source: nuget\.org$/m);
+    assert.match(workflow, /^ {6}# nuget-user: therunningdev$/m);
+    assert.match(workflow, /^ {6}# environment: release$/m);
+    assert.match(workflow, /^ {6}id-token: write$/m);
+  });
+
+  test('writes the C# workflow for nuget.org trusted publishing with publish', (t) => {
+    const path = tempDir(t);
+    runLanguageStarter(memoryLog(), 'csharp', path, 'SubZeroDev.Thing', { publish: true });
+    const workflow = read(path, '.github/workflows/dotnet.yml');
+    assert.match(workflow, /^ {6}nuget-source: nuget\.org$/m);
+    assert.match(workflow, /^ {6}nuget-user: therunningdev$/m);
+    assert.match(workflow, /^ {6}environment: release$/m);
+    assert.doesNotMatch(workflow, /^ +# (nuget-source|nuget-user|environment):/m);
+  });
+
   test('writes the Rust starter', (t) => {
     const path = tempDir(t);
     runLanguageStarter(memoryLog(), 'rust', path, 'SubZeroDev.Thing');

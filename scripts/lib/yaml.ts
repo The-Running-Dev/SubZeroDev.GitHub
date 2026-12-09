@@ -9,6 +9,8 @@ export interface RepositoryDefinition {
   requiredChecks: string[];
   // The repository is pushed from a local folder, so GitHub must not create a first commit.
   pushedFromPath: boolean;
+  // Create the release environment a publishing workflow deploys from.
+  publish?: boolean;
 }
 
 export function yamlString(value: string): string {
@@ -34,5 +36,6 @@ export function repositoryYaml(definition: RepositoryDefinition): string {
     }
   }
   if (definition.pushedFromPath) lines.push('auto_init: false');
+  if (definition.publish) lines.push('publish: true');
   return `${lines.join('\n')}\n`;
 }

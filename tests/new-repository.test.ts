@@ -61,6 +61,21 @@ function creationPlan(withPath: boolean) {
   ];
 }
 
+const environmentAddress = `module.repository["${name}"].github_repository_environment.release[0]`;
+const branchPolicyAddress = `module.repository["${name}"].github_repository_environment_deployment_policy.release_branch[0]`;
+const tagPolicyAddress = `module.repository["${name}"].github_repository_environment_deployment_policy.release_tag[0]`;
+
+// The Create plan with --path and --publish: the repository, its ruleset, and the release
+// environment with its main and v* deployment policies.
+function publishPlan() {
+  return [
+    ...creationPlan(true),
+    change(environmentAddress, ['create'], { after: { repository: name, environment: 'release' } }),
+    change(branchPolicyAddress, ['create'], { after: { repository: name, environment: 'release', branch_pattern: 'main', tag_pattern: null } }),
+    change(tagPolicyAddress, ['create'], { after: { repository: name, environment: 'release', branch_pattern: null, tag_pattern: 'v*' } }),
+  ];
+}
+
 function activationPlan() {
   return [
     change(rulesetAddress, ['update'], {
@@ -100,6 +115,12 @@ describe('createRepository YAML', () => {
     create({ requiredChecks: ['build / Result@15368', 'lint'] });
     assert.match(readFileSync(definition, 'utf8'),
       /required_checks:\n {2}- context: 'build \/ Result'\n {4}integration_id: 15368\n {2}- context: 'lint'\n$/);
+  });
+
+  test('writes publish: true with --publish', (t) => {
+    const { create, definition } = setup(t);
+    create({ publish: true });
+    assert.equal(readFileSync(definition, 'utf8'), "description: ''\nvisibility: public\npublish: true\n");
   });
 
   test('writes private visibility', (t) => {
@@ -329,6 +350,36 @@ describe('createRepository --target-scoped', () => {
     assert.equal(mock.commands().filter((command) => command === 'apply').length, 1);
   });
 
+  test('with --publish applies the release environment and its policies, then prints the nuget.org policy', (t) => {
+    const { create, mock, ctx, local } = setupWithPath(t);
+    mock.plans = [publishPlan(), activationPlan()];
+    create({ path: local, targetScoped: true, publish: true });
+    assert.equal(mock.commands().filter((command) => command === 'apply').length, 2);
+    const output = (ctx.log as unknown as { text(): string }).text();
+    assert.match(output, /trusted publishing policy .* as therunningdev:\n +Repository owner: +The-Running-Dev\n +Repository: +Example\.Repository\n +Workflow file: +dotnet\.yml\n +Environment: +release/);
+  });
+
+  test('with --publish names TF_VAR_owner as the policy owner', (t) => {
+    const { create, mock, ctx } = setup(t, { env: { TF_VAR_state_passphrase: passphrase, GITHUB_TOKEN: token, TF_VAR_owner: 'Someone-Else' } });
+    mock.plans = [creationPlan(false)];
+    create({ publish: true });
+    assert.match((ctx.log as unknown as { text(): string }).text(), /Repository owner: +Someone-Else/);
+  });
+
+  test('with --publish and --plan-only prints no nuget.org policy', (t) => {
+    const { create, mock, ctx, local } = setupWithPath(t);
+    mock.plans = [publishPlan()];
+    create({ path: local, targetScoped: true, publish: true, planOnly: true });
+    assert.doesNotMatch((ctx.log as unknown as { text(): string }).text(), /nuget\.org/);
+  });
+
+  test('refuses the release environment without --publish', (t) => {
+    const { create, mock, local } = setupWithPath(t);
+    mock.plans = [publishPlan()];
+    assert.throws(() => create({ path: local, targetScoped: true }), /refuses change at .*github_repository_environment\.release\[0\]/);
+    assert.ok(!mock.commands().includes('apply'));
+  });
+
   test('allows unrelated no-op changes', (t) => {
     const { create, mock, local } = setupWithPath(t);
     mock.plans = [[...creationPlan(true), change('module.repository["Other"].github_repository.this', ['no-op'])]];
@@ -384,6 +435,22 @@ describe('createRepository --target-scoped', () => {
     'an import': (plan) => { Object.assign(repository(plan).change, { importing: { id: name } }); return plan; },
     'a move': (plan) => { Object.assign(repository(plan), { previous_address: sibling('Old') }); return plan; },
   };
+  const publishMutations: Record<string, Mutation> = {
+    'a missing release environment': (plan) => plan.filter((resource) => !resource.address.endsWith('github_repository_environment.release[0]')),
+    'a wrong environment name': (plan) => { plan.find((resource) => resource.address === environmentAddress)!.change.after.environment = 'production'; return plan; },
+    'a wrong branch pattern': (plan) => { plan.find((resource) => resource.address === branchPolicyAddress)!.change.after.branch_pattern = '*'; return plan; },
+    'a wrong tag pattern': (plan) => { plan.find((resource) => resource.address === tagPolicyAddress)!.change.after.tag_pattern = '*'; return plan; },
+    'a policy on another repository': (plan) => { plan.find((resource) => resource.address === tagPolicyAddress)!.change.after.repository = 'Other'; return plan; },
+  };
+  for (const [label, mutate] of Object.entries(publishMutations)) {
+    test(`rejects ${label} in a --publish Create plan and applies nothing`, (t) => {
+      const { create, mock, local } = setupWithPath(t);
+      mock.plans = [mutate(publishPlan())];
+      assert.throws(() => create({ path: local, targetScoped: true, publish: true }), /Target-scoped (Create plan|setup stopped)/);
+      assert.ok(!mock.commands().includes('apply'));
+    });
+  }
+
   for (const [label, mutate] of Object.entries(creationMutations)) {
     test(`rejects ${label} in the Create plan and applies nothing`, (t) => {
       const { create, mock, local } = setupWithPath(t);

@@ -74,3 +74,46 @@ resource "github_repository_ruleset" "main" {
     }
   }
 }
+
+# publish: the "release" environment a publishing workflow runs its publish job in. It deploys
+# only from main and from v* tags, and on a public repository waits for the reviewer's approval.
+# nuget.org trusted publishing names this environment in its policy; the policy itself is added
+# on nuget.org, which has no API for it. Required reviewers need a public repository on the
+# Free, Pro and Team plans, so a private repository gets the environment without them.
+data "github_user" "release_reviewer" {
+  count    = var.publish && var.visibility == "public" ? 1 : 0
+  username = var.release_reviewer
+}
+
+resource "github_repository_environment" "release" {
+  count       = var.publish ? 1 : 0
+  repository  = github_repository.this.name
+  environment = "release"
+
+  dynamic "reviewers" {
+    for_each = data.github_user.release_reviewer
+
+    content {
+      users = [tonumber(reviewers.value.id)]
+    }
+  }
+
+  deployment_branch_policy {
+    protected_branches     = false
+    custom_branch_policies = true
+  }
+}
+
+resource "github_repository_environment_deployment_policy" "release_branch" {
+  count          = var.publish ? 1 : 0
+  repository     = github_repository.this.name
+  environment    = github_repository_environment.release[0].environment
+  branch_pattern = "main"
+}
+
+resource "github_repository_environment_deployment_policy" "release_tag" {
+  count       = var.publish ? 1 : 0
+  repository  = github_repository.this.name
+  environment = github_repository_environment.release[0].environment
+  tag_pattern = "v*"
+}
