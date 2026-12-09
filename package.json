@@ -16,7 +16,8 @@
     "smoke": "node tests/node-smoke.ts",
     "smoke:drift": "node tests/drift-smoke.ts",
     "smoke:starter": "node tests/starter-smoke.ts",
-    "check:typescript-hold": "node scripts/check-typescript-hold.ts"
+    "check:typescript-hold": "node scripts/check-typescript-hold.ts",
+    "check:actionlint-version": "node scripts/check-actionlint-version.ts"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",
