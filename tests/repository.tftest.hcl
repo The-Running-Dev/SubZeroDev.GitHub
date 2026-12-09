@@ -17,9 +17,9 @@ run "every_yaml_file_becomes_a_repository" {
   assert {
     condition = alltrue([
       for definition in values(local.repositories) :
-      definition == null ? true : length(setsubtract(keys(definition), ["description", "homepage_url", "visibility", "topics", "required_checks", "auto_init"])) == 0
+      definition == null ? true : length(setsubtract(keys(definition), ["description", "homepage_url", "visibility", "topics", "required_checks", "auto_init", "publish"])) == 0
     ])
-    error_message = "repositories/*.yaml may only use description, homepage_url, visibility, topics, required_checks and auto_init; any other key is silently ignored."
+    error_message = "repositories/*.yaml may only use description, homepage_url, visibility, topics, required_checks, auto_init and publish; any other key is silently ignored."
   }
 
   assert {
@@ -58,4 +58,15 @@ run "short_passphrase_is_rejected" {
   }
 
   expect_failures = [var.state_passphrase]
+}
+run "publish_reaches_the_module" {
+  command = plan
+
+  assert {
+    condition = alltrue([
+      for name, definition in local.repositories :
+      module.repository[name].release_environment == (try(definition.publish, false) == true ? "release" : null)
+    ])
+    error_message = "publish: true in repositories/<name>.yaml must create that repository's release environment."
+  }
 }

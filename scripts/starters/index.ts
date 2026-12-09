@@ -6,7 +6,12 @@ import { javaStarter } from './java.ts';
 import { nodeStarter } from './node.ts';
 import { rustStarter } from './rust.ts';
 
-export type Starter = (log: Log, projectPath: string, projectName: string) => void;
+export interface StarterOptions {
+  // The project publishes from its release environment (new-project.ts --publish).
+  publish?: boolean;
+}
+
+export type Starter = (log: Log, projectPath: string, projectName: string, options?: StarterOptions) => void;
 
 // Every language has a starter; a language without one is not accepted.
 export const starters: Record<Language, Starter> = {

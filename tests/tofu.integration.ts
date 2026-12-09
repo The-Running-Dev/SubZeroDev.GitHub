@@ -46,7 +46,7 @@ describe('OpenTofu configuration', { skip }, () => {
 
 describe('Definitions written by new-repository.ts, as OpenTofu reads them', { skip }, () => {
   let decoded: {
-    description: string; visibility: string; topics: unknown[]; auto_init: unknown;
+    description: string; visibility: string; topics: unknown[]; auto_init: unknown; publish: unknown;
     required_checks: { context: string; integration_id?: unknown }[];
   };
 
@@ -68,6 +68,7 @@ describe('Definitions written by new-repository.ts, as OpenTofu reads them', { s
       topics: ['TypeScript', 'yes', '123'],
       requiredChecks: ['build / Result@15368', 'lint: strict'],
       path: local,
+      publish: true,
     }, testContext(root, { env: testEnv({ TF_VAR_state_passphrase: 'test-passphrase-0123', GITHUB_TOKEN: 'test-token' }), run: runner }));
 
     const definition = join(root, 'repositories', 'Example.Repository.yaml').replace(/\\/g, '/');
@@ -101,5 +102,9 @@ describe('Definitions written by new-repository.ts, as OpenTofu reads them', { s
 
   test('turns auto_init off as a boolean', () => {
     assert.equal(decoded.auto_init, false);
+  });
+
+  test('turns publish on as a boolean', () => {
+    assert.equal(decoded.publish, true);
   });
 });

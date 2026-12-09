@@ -4,6 +4,7 @@
 import { existsSync, mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { starters } from '../starters/index.ts';
+import type { StarterOptions } from '../starters/index.ts';
 import { writeProjectFile } from './files.ts';
 import type { Log } from './log.ts';
 import { findExecutable, formatCommand } from './process.ts';
@@ -486,8 +487,8 @@ export function createInitialCommit(run: Runner, projectPath: string, message = 
 // ============================================================================
 
 // Writes the scripts/starters/<language>.ts files.
-export function runLanguageStarter(log: Log, language: Language, projectPath: string, projectName: string): void {
-  starters[language](log, projectPath, projectName);
+export function runLanguageStarter(log: Log, language: Language, projectPath: string, projectName: string, options: StarterOptions = {}): void {
+  starters[language](log, projectPath, projectName, options);
 }
 
 // ============================================================================

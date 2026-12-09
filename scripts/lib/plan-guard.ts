@@ -49,13 +49,26 @@ function withoutEnforcement(value: Record<string, PlanValue>): Record<string, Pl
   return Object.fromEntries(Object.entries(value).filter(([key]) => key !== 'enforcement'));
 }
 
-// Create allows only a fresh create of this repository and its Main ruleset; Activate only
-// that ruleset's enforcement changing from disabled to active. Nothing can bypass it.
+// The release environment and its two deployment policies, created with the repository
+// when it publishes, and the attributes each create must carry.
+function releaseTargets(name: string): Record<string, Record<string, PlanValue>> {
+  const module = `module.repository["${name}"]`;
+  return {
+    [`${module}.github_repository_environment.release[0]`]: { repository: name, environment: 'release' },
+    [`${module}.github_repository_environment_deployment_policy.release_branch[0]`]: { repository: name, environment: 'release', branch_pattern: 'main' },
+    [`${module}.github_repository_environment_deployment_policy.release_tag[0]`]: { repository: name, environment: 'release', tag_pattern: 'v*' },
+  };
+}
+
+// Create allows only a fresh create of this repository and its Main ruleset, and with
+// publish its release environment and deployment policies; Activate only that ruleset's
+// enforcement changing from disabled to active. Nothing can bypass it.
 // withPath: the repository is pushed from a local folder, so its ruleset is created disabled.
-export function assertTargetScopedPlan(plan: Plan, phase: Phase, name: string, withPath: boolean): void {
+export function assertTargetScopedPlan(plan: Plan, phase: Phase, name: string, withPath: boolean, publish = false): void {
   const repositoryAddress = `module.repository["${name}"].github_repository.this`;
   const rulesetAddress = `module.repository["${name}"].github_repository_ruleset.main`;
-  const expected = phase === 'Create' ? [repositoryAddress, rulesetAddress] : [rulesetAddress];
+  const release = publish && phase === 'Create' ? releaseTargets(name) : {};
+  const expected = phase === 'Create' ? [repositoryAddress, rulesetAddress, ...Object.keys(release)] : [rulesetAddress];
   const seen: string[] = [];
 
   for (const resource of plan.resource_changes ?? []) {
@@ -77,9 +90,11 @@ export function assertTargetScopedPlan(plan: Plan, phase: Phase, name: string, w
       }
       const after = change.after ?? {};
       const enforcement = withPath ? 'disabled' : 'active';
+      const releaseAttributes = release[address];
       if ((address === repositoryAddress && after.name !== name)
         || (address === rulesetAddress && (after.name !== 'Main' || after.repository !== name
-          || after.target !== 'branch' || after.enforcement !== enforcement))) {
+          || after.target !== 'branch' || after.enforcement !== enforcement))
+        || (releaseAttributes && Object.entries(releaseAttributes).some(([key, value]) => after[key] !== value))) {
         throw new Error(`Target-scoped Create plan has unexpected target attributes at ${address}.`);
       }
     } else {

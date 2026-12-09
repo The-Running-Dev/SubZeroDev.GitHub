@@ -57,3 +57,16 @@ variable "enforcement" {
     error_message = "enforcement must be active or disabled."
   }
 }
+
+variable "publish" {
+  description = "Create the release environment a publishing workflow deploys from: main and v* tags only, with a required reviewer on a public repository."
+  type        = bool
+  default     = false
+  nullable    = false
+}
+
+variable "release_reviewer" {
+  description = "GitHub login whose approval the release environment requires. Only used with publish on a public repository."
+  type        = string
+  default     = null
+}

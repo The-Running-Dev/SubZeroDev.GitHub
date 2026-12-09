@@ -23,7 +23,7 @@ Plan destroys or replaces: module.repository["SubZeroDev.Old"].github_repository
 
 | Phase | Allowed changes |
 | --- | --- |
-| Create | A fresh `create` of `module.repository["<name>"].github_repository.this` named `<name>`, and of its `github_repository_ruleset.main` named `Main`, for repository `<name>`, targeting `branch`. Enforcement must be `active`, or `disabled` when publishing with `--path`. |
+| Create | A fresh `create` of `module.repository["<name>"].github_repository.this` named `<name>`, and of its `github_repository_ruleset.main` named `Main`, for repository `<name>`, targeting `branch`. Enforcement must be `active`, or `disabled` when publishing with `--path`. With `--publish`, also a `create` of `github_repository_environment.release` named `release`, and of `github_repository_environment_deployment_policy.release_branch` (`main`) and `release_tag` (`v*`), all for repository `<name>`. Without `--publish`, any of these is refused. |
 | Activate (only with `--path`) | A single `update` of that ruleset, from `disabled` to `active`. Every other attribute, nested rules included, must be identical before and after, and nothing may be unknown. |
 
 Everything else in the plan must be a `no-op`. The guard refuses:

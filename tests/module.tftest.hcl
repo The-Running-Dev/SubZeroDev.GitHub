@@ -177,3 +177,91 @@ run "invalid_enforcement_is_rejected" {
 
   expect_failures = [var.enforcement]
 }
+
+run "no_release_environment_without_publish" {
+  command = plan
+
+  module {
+    source = "./modules/repository"
+  }
+
+  assert {
+    condition = (
+      length(github_repository_environment.release) == 0 &&
+      length(github_repository_environment_deployment_policy.release_branch) == 0 &&
+      length(github_repository_environment_deployment_policy.release_tag) == 0
+    )
+    error_message = "A repository without publish must get no release environment."
+  }
+}
+
+run "publish_creates_the_release_environment" {
+  command = plan
+
+  module {
+    source = "./modules/repository"
+  }
+
+  variables {
+    publish          = true
+    release_reviewer = "The-Running-Dev"
+  }
+
+  override_data {
+    target = data.github_user.release_reviewer[0]
+    values = { id = "4242" }
+  }
+
+  assert {
+    condition = (
+      github_repository_environment.release[0].environment == "release" &&
+      github_repository_environment.release[0].repository == "Example.Repository"
+    )
+    error_message = "publish must create the release environment on this repository."
+  }
+
+  assert {
+    condition = (
+      !github_repository_environment.release[0].deployment_branch_policy[0].protected_branches &&
+      github_repository_environment.release[0].deployment_branch_policy[0].custom_branch_policies
+    )
+    error_message = "The release environment must deploy only from its own branch and tag policies."
+  }
+
+  assert {
+    condition = (
+      github_repository_environment_deployment_policy.release_branch[0].branch_pattern == "main" &&
+      github_repository_environment_deployment_policy.release_branch[0].environment == "release" &&
+      github_repository_environment_deployment_policy.release_tag[0].tag_pattern == "v*" &&
+      github_repository_environment_deployment_policy.release_tag[0].environment == "release"
+    )
+    error_message = "The release environment must deploy from main and from v* tags."
+  }
+
+  assert {
+    condition     = github_repository_environment.release[0].reviewers[0].users == toset([4242])
+    error_message = "On a public repository the release reviewer must approve each deployment."
+  }
+}
+
+run "private_release_environment_has_no_reviewer" {
+  command = plan
+
+  module {
+    source = "./modules/repository"
+  }
+
+  variables {
+    publish          = true
+    visibility       = "private"
+    release_reviewer = "The-Running-Dev"
+  }
+
+  assert {
+    condition = (
+      length(github_repository_environment.release) == 1 &&
+      length(github_repository_environment.release[0].reviewers) == 0
+    )
+    error_message = "A private repository gets the release environment without required reviewers."
+  }
+}

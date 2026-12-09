@@ -9,6 +9,10 @@
 // With --path, the repository is created empty, the ruleset is applied disabled, the
 // local main branch is pushed, and the ruleset is then switched to active.
 //
+// --publish adds `publish: true`, which creates the release environment (deployable from
+// main and v* tags, with the owner as required reviewer on a public repository), and prints
+// the nuget.org trusted publishing policy to add by hand: nuget.org has no API for it.
+//
 // Requires TF_VAR_state_passphrase (16+ characters). GITHUB_TOKEN is taken from
 // `gh auth token` when it is not already set; it is passed to tofu only.
 //
@@ -24,6 +28,7 @@ import { assertNonDestructivePlan, assertTargetScopedPlan } from './lib/plan-gua
 import type { Phase, Plan } from './lib/plan-guard.ts';
 import type { ProcessOptions } from './lib/process.ts';
 import { assertName } from './lib/project.ts';
+import { defaultOwner, nugetPolicyLines } from './lib/publishing.ts';
 import { isMain, main, writeJson } from './lib/runtime.ts';
 import { repositoryYaml } from './lib/yaml.ts';
 
@@ -42,13 +47,16 @@ export interface RepositoryOptions {
   targetScoped?: boolean;
   // Overwrite an existing YAML file and allow a plan that destroys or replaces resources.
   force?: boolean;
+  // Create the release environment a publishing workflow deploys from.
+  publish?: boolean;
 }
+
 
 // Callers such as AgentKit's /setup-project ask for this before relying on --target-scoped.
 export const capabilities = { targetScoped: true };
 
 export function createRepository(options: RepositoryOptions, ctx: Context): void {
-  const { name, planOnly = false, targetScoped = false, force = false } = options;
+  const { name, planOnly = false, targetScoped = false, force = false, publish = false } = options;
   assertName(name);
   const { root } = ctx;
   const definition = join(root, 'repositories', `${name}.yaml`);
@@ -103,7 +111,7 @@ export function createRepository(options: RepositoryOptions, ctx: Context): void
     try {
       const plan = JSON.parse(tofu(['show', '-json', planFile])) as Plan;
       assertNonDestructivePlan(plan, force);
-      if (targetScoped) assertTargetScopedPlan(plan, phase, name, !!path);
+      if (targetScoped) assertTargetScopedPlan(plan, phase, name, !!path, publish);
       if (planOnly) return;
       applyStarted = true;
       tofu(['apply', '-input=false', planFile], { stdio: 'inherit' });
@@ -118,7 +126,13 @@ export function createRepository(options: RepositoryOptions, ctx: Context): void
     topics: options.topics ?? [],
     requiredChecks: options.requiredChecks ?? [],
     pushedFromPath: !!path,
+    publish,
   });
+
+  const printPublishing = (): void => {
+    if (!publish || planOnly) return;
+    for (const line of nugetPolicyLines(name, ctx.env.TF_VAR_owner || defaultOwner)) ctx.log.info(line);
+  };
 
   // A plan-only run puts the definition back the way it found it.
   const previous = existsSync(definition) ? readFileSync(definition) : undefined;
@@ -129,6 +143,7 @@ export function createRepository(options: RepositoryOptions, ctx: Context): void
 
     if (!path) {
       planAndApply('Create');
+      printPublishing();
       return;
     }
 
@@ -148,6 +163,7 @@ export function createRepository(options: RepositoryOptions, ctx: Context): void
 
     // Ruleset back to active now that main exists.
     planAndApply('Activate');
+    printPublishing();
   } catch (error) {
     if (targetScoped && !planOnly) {
       const progress = mainPushed
@@ -178,6 +194,7 @@ export const cliOptions = {
   'plan-only': { type: 'boolean' },
   'target-scoped': { type: 'boolean' },
   force: { type: 'boolean' },
+  publish: { type: 'boolean' },
   capabilities: { type: 'boolean' },
 } as const;
 
@@ -197,6 +214,7 @@ export function run(args: string[], ctx: Context = defaultContext()): void {
     planOnly: values['plan-only'],
     targetScoped: values['target-scoped'],
     force: values.force,
+    publish: values.publish,
   }, ctx);
 }
 

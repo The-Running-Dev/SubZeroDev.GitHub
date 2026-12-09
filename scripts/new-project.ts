@@ -13,6 +13,10 @@
 // written without any commands, and no starter or validation runs. Add the language
 // later with add-project-language.ts.
 //
+// --publish creates the repository with its release environment, has the C# starter's
+// workflow publish to nuget.org through trusted publishing, and prints the nuget.org policy
+// to add by hand.
+//
 // --local-only stops after step 3. --plan-only runs steps 1-3 and shows the OpenTofu plan
 // without applying it; the scaffold stays on disk, and new-repository.ts --path can
 // publish it later.
@@ -62,6 +66,8 @@ export interface ProjectOptions {
   localOnly?: boolean;
   // Scaffold and commit, then show the GitHub plan without applying it.
   planOnly?: boolean;
+  // Publish from a release environment: nuget.org trusted publishing for the C# starter.
+  publish?: boolean;
 }
 
 export function createProject(options: ProjectOptions, ctx: Context): void {
@@ -106,7 +112,7 @@ export function createProject(options: ProjectOptions, ctx: Context): void {
   if (!language) {
     log.warn(`Implementation language deferred: no starter, no commands, and no build or test validation. Add it later with: node scripts/add-project-language.ts --path '${path}' --language <language>`);
   } else if (!options.skipLanguageStarter) {
-    runLanguageStarter(log, language, path, name);
+    runLanguageStarter(log, language, path, name, { publish: options.publish });
   }
 
   if (commands && !options.skipValidation) {
@@ -125,7 +131,7 @@ export function createProject(options: ProjectOptions, ctx: Context): void {
   log.success('Initial commit created on main');
 
   if (localOnly) {
-    log.success(`${name} scaffolded at ${path}. Publish it later with: node scripts/new-repository.ts --name ${name} --path '${path}'`);
+    log.success(`${name} scaffolded at ${path}. Publish it later with: node scripts/new-repository.ts --name ${name} --path '${path}'${options.publish ? ' --publish' : ''}`);
     return;
   }
 
@@ -137,6 +143,7 @@ export function createProject(options: ProjectOptions, ctx: Context): void {
     requiredChecks: options.requiredChecks,
     path,
     planOnly,
+    publish: options.publish,
   }, ctx);
 
   log.success(planOnly ? `Plan shown, nothing applied. ${name} stays scaffolded at ${path}.` : `${name} created and pushed from ${path}`);
@@ -158,6 +165,7 @@ export const cliOptions = {
   'graphify-hook': { type: 'boolean' },
   'local-only': { type: 'boolean' },
   'plan-only': { type: 'boolean' },
+  publish: { type: 'boolean' },
 } as const;
 
 export function run(args: string[], ctx: Context = defaultContext()): void {
@@ -178,6 +186,7 @@ export function run(args: string[], ctx: Context = defaultContext()): void {
     graphifyHook: values['graphify-hook'],
     localOnly: values['local-only'],
     planOnly: values['plan-only'],
+    publish: values.publish,
   }, ctx);
 }
 
