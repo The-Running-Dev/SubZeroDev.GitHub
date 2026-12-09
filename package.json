@@ -9,6 +9,7 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "lint": "oxlint --type-aware --deny-warnings scripts tests",
+    "lint:workflows": "node tests/workflow-lint.ts",
     "test": "node --test \"tests/*.test.ts\"",
     "test:coverage": "node --test --experimental-test-coverage --test-coverage-exclude=\"tests/**\" --test-coverage-lines=98 --test-coverage-branches=88 --test-coverage-functions=90 \"tests/*.test.ts\"",
     "test:tofu": "node --test tests/tofu.integration.ts",
