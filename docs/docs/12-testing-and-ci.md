@@ -1,6 +1,6 @@
 ---
 title: Testing and CI
-description: The test suites for the scripts, the OpenTofu configuration and the drift stack, the workflows that run them, and the weekly drift check.
+description: The test suites for the scripts and the OpenTofu configuration, and the workflows that run them.
 ---
 
 # Testing and CI
@@ -18,7 +18,6 @@ None of the tests touch GitHub, a token or the real state. The script tests run 
 | `npm run test:tofu` | `tests/tofu.integration.ts`: the OpenTofu configuration and the definitions the scripts write. Skipped where `tofu` is not installed. | OpenTofu |
 | `npm run smoke` | `tests/node-smoke.ts`: a real Node.js project, built, tested, linted and started. | Node.js, Git, npm registry access |
 | `npm run smoke:starter -- <language>` | `tests/starter-smoke.ts`: the same for `csharp`, `rust`, `java` or `go`. | Node.js, Git, the language's toolchain and registry access |
-| `npm run smoke:drift` | `tests/drift-smoke.ts`: the drift check stack, built and run for real against a sandbox configuration. | Node.js, Git, OpenTofu, Docker with Compose, image registry access |
 | `npm run lint:workflows` | `tests/workflow-lint.ts`: actionlint over this repository's workflows and the ones the starters write, with the starters' calls checked against the shared workflows they call. | Node.js, actionlint, access to `raw.githubusercontent.com`, and shellcheck to check `run:` steps |
 | `npm run check:typescript-hold` | `scripts/check-typescript-hold.ts`: fails once the latest `typescript-eslint` supports the TypeScript version Dependabot holds the starter below. | Node.js, npm registry access |
 | `npm run check:actionlint-version` | `scripts/check-actionlint-version.ts`: fails once a newer actionlint is out than the `Workflow lint` job pins, or when the pinned checksum differs from the release's, and prints the version and checksum to pin. | Node.js, GitHub API access; `GITHUB_TOKEN`, when set, raises the rate limit |
@@ -35,8 +34,6 @@ Run `npm ci` once first. The scripts run TypeScript directly, so there is no bui
 | `tests/new-project.test.ts` | `new-project.ts` end to end, in throwaway folders. |
 | `tests/new-repository.test.ts` | `new-repository.ts`, its plan guards and the publish flow, against the `tofu` stand-in and a local bare `origin`. |
 | `tests/add-project-language.test.ts` | Planning, conflicts and idempotence of `add-project-language.ts`. |
-| `tests/setup-drift.test.ts` | `setup-drift.ts` with `gh` and `tofu` both faked: the order of its steps, its refusals, and that secret values never appear in arguments or output. |
-| `tests/drift-check.test.ts` | `drift-check.ts` with `git`, `tofu`, the clock and the monitor faked: the schedule, the commands, what is reported, and that neither plan values nor secrets are. |
 | `tests/check-typescript-hold.test.ts` | `check-typescript-hold.ts` with the npm registry faked: reading the hold, the version ranges, and where the failure says the hold moves. |
 | `tests/check-actionlint-version.test.ts` | `check-actionlint-version.ts` with the GitHub API faked: reading the pin, comparing versions, the checksum it prints or points to, and the token it sends. |
 | `tests/test-documentation.test.ts` | `build/Test-Documentation.ps1` against Markdown fixtures with its own rules file: link targets, heading anchors, terminology warnings and the generated-file check. Skipped where `pwsh` is not installed. A run that ends with no exit code, as when PowerShell crashes while starting, is repeated once. |
@@ -87,18 +84,6 @@ The workspace is deleted afterwards, whether the test passes or fails.
 
 Like the Node smoke test, it refuses to run if the scaffolder calls `tofu` or `gh`, and deletes its workspace afterwards.
 
-## Drift stack smoke test
-
-`npm run smoke:drift` runs `deploy/drift/compose.yaml` under a random project name, with generated passwords, a free port, a sandbox configuration in a local Git repository in place of GitHub, and a stand-in for the push monitor. It checks that:
-
-- the database listens on the loopback address only;
-- an empty database counts as drift, and `setup-drift.ts` moves a local state into it, where it is stored encrypted;
-- the check then passes, and reports a later change as drift without showing its values;
-- a wrong passphrase fails the check without showing a secret;
-- the running service checks and then waits for Monday.
-
-It removes its containers, volume, image and folders afterwards.
-
 ## Workflow lint
 
 `npm run lint:workflows` runs [actionlint](https://github.com/rhysd/actionlint) over `.github/workflows/` and over each workflow a starter can write: the C# starter's `dotnet.yml`, with and without `--publish`, written to a temporary folder that is deleted afterwards. actionlint checks the workflow syntax, expressions, `needs`, the inputs of known actions and, where shellcheck is installed, the `run:` scripts.
@@ -115,31 +100,14 @@ actionlint does not fetch a reusable workflow from another repository, so on its
 | `Node smoke` | Ubuntu, Windows and macOS × Node.js 22 and 24 | `npm ci`, `npm run smoke` |
 | `Starter smoke` | Ubuntu, Windows and macOS × `csharp`, `rust`, `java` and `go`, Node.js 24 | The toolchain from `setup-dotnet`, `setup-java`, `setup-go` or the runner's rustup, a `~/.nuget/packages` cache for C# keyed on `scripts/starters/versions/CSharpStarter.csproj` and a `~/.m2/repository` cache for Java keyed on `scripts/starters/versions/pom.xml`, then `npm ci`, `npm run smoke:starter -- <language>` |
 | `OpenTofu` | Ubuntu, Node.js 24, OpenTofu from `opentofu/setup-opentofu` | `npm ci`, `npm run test:tofu` |
-| `Drift stack` | Ubuntu, Node.js 24, OpenTofu from `opentofu/setup-opentofu`, the runner's Docker | `npm ci`, `npm run smoke:drift` |
 | `Workflow lint` | Ubuntu, Node.js 24, the runner's shellcheck | actionlint downloaded from its release and checked against a pinned SHA-256, then `npm run lint:workflows`. The version and checksum are in the job; Dependabot does not move them, so `actionlint version` watches for new releases. |
 | `TypeScript hold` | Ubuntu, Node.js 24; the weekly run and runs by hand only | `npm run check:typescript-hold` |
 | `actionlint version` | Ubuntu, Node.js 24; the weekly run and runs by hand only | `npm run check:actionlint-version`, with the job's `GITHUB_TOKEN`. To move the pin, copy the version and checksum from its message into the `Workflow lint` job. |
 | `CI result` | Ubuntu, after the other jobs apart from `TypeScript hold` and `actionlint version` | Fails unless each of those jobs passed. |
 
-The workflow starts from `permissions: {}`, and each job asks only for `contents: read`. Every action is pinned to a full commit SHA, and checkout does not keep credentials. `.github/dependabot.yml` opens a weekly pull request to move those pins, and another for the npm packages. `@types/node` stays on the major version of the oldest supported Node.js. It also updates the versions the Node.js, C# and Java starters write, from the manifests in `scripts/starters/versions/`; the starter's smoke test then builds a project with each update before it merges. The npm starter versions are caret ranges, so only a new major opens a pull request. The starter's TypeScript stays below 6.1, the limit of the `typescript-eslint` it lints with. The `TypeScript hold` job reads that `ignore` entry and fails the weekly run once the latest `typescript-eslint` supports the held version; its message names the version to move the entry to, or says to remove it. It asks the npm registry, so it does not run on pull requests and `CI result` does not wait for it. It updates the images in `deploy/drift` too, apart from new majors of PostgreSQL, whose data directory a new major cannot read, and of Node.js.
+The workflow starts from `permissions: {}`, and each job asks only for `contents: read`. Every action is pinned to a full commit SHA, and checkout does not keep credentials. `.github/dependabot.yml` opens a weekly pull request to move those pins, and another for the npm packages. `@types/node` stays on the major version of the oldest supported Node.js. It also updates the versions the Node.js, C# and Java starters write, from the manifests in `scripts/starters/versions/`; the starter's smoke test then builds a project with each update before it merges. The npm starter versions are caret ranges, so only a new major opens a pull request. The starter's TypeScript stays below 6.1, the limit of the `typescript-eslint` it lints with. The `TypeScript hold` job reads that `ignore` entry and fails the weekly run once the latest `typescript-eslint` supports the held version; its message names the version to move the entry to, or says to remove it. It asks the npm registry, so it does not run on pull requests and `CI result` does not wait for it.
 
 This repository's own definition, `repositories/SubZeroDev.GitHub.yaml`, requires two checks: `CI result` and `docs / Build`. Requiring `CI result` instead of each matrix job means a job can be added, renamed or moved to another runner without changing the definition. Renaming `CI result` itself, or the `Build` job of the documentation workflow, needs the same rename in the definition, or pull requests wait on a check that never reports.
-
-## Drift detection
-
-The `drift` service of `deploy/drift`, on the VPS next to the state database, is the one thing that checks GitHub against the real state. When it starts, and every Monday at 05:41 UTC after that, `scripts/drift-check.ts` clones `main`, runs `tofu init` against the database and then `tofu plan -detailed-exitcode -lock=false`. A plan writes nothing, so it does not take the lock away from a local apply.
-
-| Result | Push monitor | Container log |
-| --- | --- | --- |
-| No changes | `up` | Says there is no drift. |
-| Changes | `down`, naming up to five addresses | Lists each address that would change with its actions, such as `update module.repository["SubZeroDev.Thing"].github_repository.this`. |
-| Error, such as an unreachable database or a token without a permission | `down` | OpenTofu's or Git's error, with the secrets hidden. |
-
-The plan's values are never printed or sent; run `tofu plan` yourself to see them. Then either apply to revert the change, or update the definition to keep it. See [Check for drift](10-operations.md#check-for-drift). A check that never runs sends nothing, and the monitor's heartbeat interval turns that into `down` too.
-
-The token is a fine-grained one for all `The-Running-Dev` repositories with read-only Administration and Metadata; reading rulesets needs Administration. It expires after at most a year, and checks then fail until it is replaced. To deploy the stack or change its variables, see [Run the drift check on the VPS](10-operations.md#run-the-drift-check-on-the-vps).
-
-`node scripts/drift-check.ts --once` runs a single check and exits with 1 unless there is no drift and the monitor, if one is set, was told.
 
 ## Documentation
 

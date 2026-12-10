@@ -14,7 +14,6 @@
     "test:coverage": "node --test --experimental-test-coverage --test-coverage-exclude=\"tests/**\" --test-coverage-lines=98 --test-coverage-branches=88 --test-coverage-functions=90 \"tests/*.test.ts\"",
     "test:tofu": "node --test tests/tofu.integration.ts",
     "smoke": "node tests/node-smoke.ts",
-    "smoke:drift": "node tests/drift-smoke.ts",
     "smoke:starter": "node tests/starter-smoke.ts",
     "check:typescript-hold": "node scripts/check-typescript-hold.ts",
     "check:actionlint-version": "node scripts/check-actionlint-version.ts"

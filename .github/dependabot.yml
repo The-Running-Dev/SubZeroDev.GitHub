@@ -19,26 +19,6 @@ updates:
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
 
-  # The drift check's images, pinned by digest. The Dockerfile builds the checker and the
-  # compose file runs the state database.
-  - package-ecosystem: docker
-    directory: /deploy/drift
-    schedule:
-      interval: weekly
-    ignore:
-      # CI and the other scripts run on Node.js 24 as the newest; move them together.
-      - dependency-name: node
-        update-types: ['version-update:semver-major']
-
-  - package-ecosystem: docker-compose
-    directory: /deploy/drift
-    schedule:
-      interval: weekly
-    ignore:
-      # A new PostgreSQL major cannot read the old one's data volume, so that move is made by hand.
-      - dependency-name: postgres
-        update-types: ['version-update:semver-major']
-
   # The versions the starters write into new projects. scripts/starters/versions.ts reads them,
   # and the smoke tests build a project with each update before it can merge.
   - package-ecosystem: maven
