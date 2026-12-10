@@ -1,5 +1,0 @@
-# The build runs from the repository root. Only these reach it, so a local state or plan
-# never does.
-*
-!package.json
-!scripts

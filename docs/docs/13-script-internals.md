@@ -14,8 +14,6 @@ scripts/
 ├── new-project.ts            Entry point: scaffold a project
 ├── new-repository.ts         Entry point: create or publish a repository
 ├── add-project-language.ts   Entry point: add a language to a project
-├── setup-drift.ts            Entry point: move the state into the database
-├── drift-check.ts            Entry point: the weekly drift check, run by deploy/drift
 ├── check-typescript-hold.ts  Entry point: whether the starter's TypeScript hold can move
 ├── check-actionlint-version.ts  Entry point: whether the pinned actionlint is the latest
 ├── lib/
@@ -28,8 +26,7 @@ scripts/
 │   ├── project.ts            Languages, commands and the common generated files
 │   ├── yaml.ts               Writes repositories/*.yaml
 │   ├── plan-guard.ts         The plan guards
-│   ├── publishing.ts         nuget.org trusted publishing names and the policy to print
-│   └── secrets.ts            Hides secrets in what tofu and git print
+│   └── publishing.ts         nuget.org trusted publishing names and the policy to print
 └── starters/
     ├── index.ts              The starters registry
     ├── names.ts              Package, crate, namespace and module names
@@ -65,8 +62,6 @@ Each entry point exports its main function, its option definitions and a `run(ar
 | `new-project.ts` | `createProject(options, ctx)` | `ProjectOptions` |
 | `new-repository.ts` | `createRepository(options, ctx)` | `RepositoryOptions` |
 | `add-project-language.ts` | `addProjectLanguage(options, ctx)` | `LanguageOptions` |
-| `setup-drift.ts` | `setupDrift(ctx)` | None |
-| `drift-check.ts` | `checkAndReport(ctx, send)` | None |
 | `check-typescript-hold.ts` | `checkHold(ctx, send)` | None |
 | `check-actionlint-version.ts` | `checkVersion(ctx, send)` | None |
 

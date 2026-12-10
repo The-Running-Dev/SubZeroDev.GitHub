@@ -164,29 +164,6 @@ jobs:
       - run: npm ci
       - run: npm run test:tofu
 
-  # Builds the drift check's image and runs its stack against a sandbox: no GitHub, no real state.
-  drift-stack:
-    name: Drift stack
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '24'
-
-      - uses: opentofu/setup-opentofu@a1320f892987e89d278cc92dc5adc984fb93aca4 # v2.0.2
-        with:
-          tofu_wrapper: false
-
-      - run: npm ci
-      - run: npm run smoke:drift
-
   # actionlint over this repository's workflows and the ones the starters write, with each
   # starter's call to a shared workflow checked against that workflow's inputs at the ref the
   # starter names. The runner image includes shellcheck, which actionlint runs on run: steps.
@@ -270,7 +247,7 @@ jobs:
   result:
     name: CI result
     if: always()
-    needs: [test, node-smoke, starter-smoke, tofu, drift-stack, workflow-lint]
+    needs: [test, node-smoke, starter-smoke, tofu, workflow-lint]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
