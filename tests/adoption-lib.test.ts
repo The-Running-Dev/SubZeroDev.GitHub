@@ -14,6 +14,7 @@ import {
 } from '../scripts/lib/github.ts';
 import type { BranchRule, Ruleset } from '../scripts/lib/github.ts';
 import type { AdoptionRecord } from '../scripts/lib/owners.ts';
+import { renameWithRetry } from '../scripts/lib/owners.ts';
 import { assertAdoptionPlan, judgeMainRules } from '../scripts/lib/plan-guard.ts';
 import type { MainState, Plan, PlanBaseline } from '../scripts/lib/plan-guard.ts';
 import {
@@ -267,6 +268,38 @@ describe('run lock and state host (S1.18, S1.27)', () => {
     assert.ok(machine.alive(process.pid));
     assert.ok(!machine.alive(2 ** 22 + 12345));
     assert.ok(machine.now() instanceof Date);
+  });
+});
+
+describe('atomic writes', () => {
+  const failing = (codes: (string | null)[]) => {
+    const calls: string[] = [];
+    const rename = (from: string, to: string) => {
+      calls.push(`${from}->${to}`);
+      const code = codes.shift();
+      if (code) throw Object.assign(new Error(code), { code });
+    };
+    return { calls, rename };
+  };
+
+  test('retries a rename Dropbox holds for a moment (EPERM), then succeeds', () => {
+    const { calls, rename } = failing(['EPERM', 'EBUSY', null]);
+    const waits: number[] = [];
+    renameWithRetry('a.adopt-tmp', 'a', rename, (ms) => waits.push(ms));
+    assert.equal(calls.length, 3);
+    assert.deepEqual(waits, [100, 100]);
+  });
+
+  test('gives up after 20 attempts and throws the last error', () => {
+    const { calls, rename } = failing(Array(25).fill('EPERM'));
+    assert.throws(() => renameWithRetry('a.adopt-tmp', 'a', rename, () => {}), { code: 'EPERM' });
+    assert.equal(calls.length, 20);
+  });
+
+  test('throws any other error at once', () => {
+    const { calls, rename } = failing(['ENOENT']);
+    assert.throws(() => renameWithRetry('a.adopt-tmp', 'a', rename, () => { throw new Error('no wait expected'); }), { code: 'ENOENT' });
+    assert.equal(calls.length, 1);
   });
 });
 

@@ -248,8 +248,11 @@ Out of scope: the second owner, transfers, adopting more than one repository, an
 option for `new-repository`.
 
 ## S2 — Manage repositories under AbsoluteZeroDev
-Status: todo
-Blocked by: a separate execution assignment for the live criteria S2.8 (the apply of the moved definitions and the `owner` output against the production state) and S2.3 (the adoption of AbsoluteZeroDev/SubZeroDev.Infra). Everything else is built and tested (D16).
+Status: done
+Live 2026-12-12: S2.8, then S2.3.
+- S2.8: the production plan exited 2 with 0 resource changes and one output update, `repositories`, adding `owner`. After the apply it exits 0. `tofu state list` kept every managed resource and gained only the two canary data sources, which OpenTofu keeps in the state.
+- S2.3: SubZeroDev.Infra was prepared (#82), imported and verified. Its `Main` ruleset is 28406752, and it had no classic protection. `tofu plan` afterwards exits 0.
+- The first `adopt:apply` stopped after the import, at `in_state`, because Dropbox held the progress file and the rename failed with EPERM. The second run resumed it. Atomic writes now retry such a rename for about two seconds.
 Reconciled: the same name in both owner folders, and a lost progress file, fail at `tofu validate`, before any plan. `tofu test` cannot plan an import under a mocked provider, so S2.9 checks the imports at the organization address through the locals that build them, with a plan targeted at one unrelated instance. The guard is always on in `new-repository` and `new-project`; `--target-scoped` stays accepted and does nothing, and `--force` only overwrites a definition. The prepare-time check that a canary returns 404 under the other owner is `tests/canary.test.ts`, which CI runs with the workflow token to lift the rate limit.
 Delivers: I can define and adopt repositories that belong to the AbsoluteZeroDev
 organization from the same configuration and state as my own, without disturbing the
