@@ -27,6 +27,17 @@
       "initialise_main": false
     },
     {
+      "owner": "AbsoluteZeroDev",
+      "name": "SubZeroDev.Infra",
+      "id": 1454520529,
+      "main_ruleset_id": 28406752,
+      "previous_ruleset_ids": [],
+      "checks": [],
+      "pins": {},
+      "reductions": [],
+      "initialise_main": false
+    },
+    {
       "owner": "The-Running-Dev",
       "name": "SubZeroDev.Studio",
       "id": 1493969631,
