@@ -43,7 +43,28 @@ export function assertNotExcluded(exclusions: ReadonlyMap<string, Exclusion>, na
 export function writeFileAtomic(path: string, text: string): void {
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(`${path}.adopt-tmp`, text);
-  renameSync(`${path}.adopt-tmp`, path);
+  renameWithRetry(`${path}.adopt-tmp`, path);
+}
+
+const transientRenameErrors = new Set(['EPERM', 'EACCES', 'EBUSY']);
+
+function pause(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+// On Windows, Dropbox or a virus scanner can hold the target open for a moment right after
+// the previous write, and the rename fails with EPERM. Retrying for about two seconds rides
+// that out; anything longer is a real failure.
+export function renameWithRetry(from: string, to: string, rename: (from: string, to: string) => void = renameSync, wait: (ms: number) => void = pause): void {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      rename(from, to);
+      return;
+    } catch (error) {
+      if (attempt >= 20 || !transientRenameErrors.has((error as NodeJS.ErrnoException).code ?? '')) throw error;
+      wait(100);
+    }
+  }
 }
 
 export function jsonText(value: unknown): string {
