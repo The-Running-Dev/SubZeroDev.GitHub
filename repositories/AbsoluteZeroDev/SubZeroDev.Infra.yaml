@@ -1,0 +1,3 @@
+description: 'OpenTofu platform for SubZeroDev projects: Cloudflare Tunnel, Portainer, GitHub'
+visibility: private
+auto_init: false
