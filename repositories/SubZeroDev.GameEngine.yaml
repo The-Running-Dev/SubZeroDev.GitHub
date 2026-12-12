@@ -1,0 +1,22 @@
+description: 'Specs for a deterministic, game-agnostic narrative-game platform (core, kinds, campaigns): architecture, API, the story-graph kind, MVP, and hosting vision. Companion: SubZeroDev.GameOfLife.'
+visibility: public
+topics:
+  - 'deterministic'
+  - 'docusaurus'
+  - 'game-engine'
+  - 'mcp'
+  - 'narrative-engine'
+  - 'platform'
+  - 'specs'
+  - 'story-graph'
+auto_init: false
+required_checks:
+  - context: 'docs / Build'
+    integration_id: 15368
+  - context: 'engine / Result'
+    integration_id: 15368
+protection:
+  strict_required_checks: true
+  allowed_merge_methods:
+    - 'squash'
+    - 'rebase'
