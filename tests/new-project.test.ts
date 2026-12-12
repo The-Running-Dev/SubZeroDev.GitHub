@@ -287,7 +287,7 @@ describe('createProject refuses before writing anything', () => {
     });
   }
 
-  test('refuses a project that already has a repositories/<name>.yaml', (t) => {
+  test('refuses a project that already has a repositories/<owner>/<name>.yaml', (t) => {
     const { create, mock, project, root } = publishing(t);
     writeFileSync(join(root, 'repositories', 'The-Running-Dev', `${name}.yaml`), "description: 'x'\n");
     assert.throws(() => create({ language: 'node', skipValidation: true }), /already managed here/);
