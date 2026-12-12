@@ -8,6 +8,26 @@
   "adoptions": [
     {
       "owner": "The-Running-Dev",
+      "name": "SubZeroDev.GameEngine",
+      "id": 1311475665,
+      "main_ruleset_id": 19779713,
+      "previous_ruleset_ids": [],
+      "checks": [
+        {
+          "context": "docs / Build",
+          "integration_id": 15368
+        },
+        {
+          "context": "engine / Result",
+          "integration_id": 15368
+        }
+      ],
+      "pins": {},
+      "reductions": [],
+      "initialise_main": false
+    },
+    {
+      "owner": "The-Running-Dev",
       "name": "SubZeroDev.Studio",
       "id": 1493969631,
       "main_ruleset_id": null,

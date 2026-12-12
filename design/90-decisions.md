@@ -4,6 +4,29 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 
 Once the entries pass 64 KiB, `node tools/decisions.ts --rotate` moves the oldest word for word into `design/decisions/` and lists every entry in an `## Index` here; `--show "<words>"` prints an archived one.
 
+## 2026-12-12 — D18 U4: unknown values in an adoption plan
+
+Status: decided at S1.9, from the real GameEngine plan of S1.11.
+
+Context: contract U4 left open how `assertAdoptionPlan` treats values the provider fills
+only on apply. The real plan for `-var adopt=[SubZeroDev.GameEngine]` imports
+`github_repository.this` with an in-place update and `github_repository_ruleset.main` with
+no change. Both have an empty `after_unknown`.
+
+Chosen: keep the guard as built. It refuses a `Main` ruleset whose `rules`,
+`bypass_actors`, `enforcement` or `conditions` are unknown until apply, since protection
+cannot be judged from them. Other unknown values are allowed: they are computed ids and
+etags, which a ruleset created for a repository without `Main` always has.
+
+The in-place update sets `allow_merge_commit` from false to true, the module's setting for
+every managed repository. On `main` the `Main` ruleset still allows only squash and
+rebase, so protection on `main` is unchanged.
+
+Rejected:
+- **Refusing every unknown value:** it would refuse every adoption that creates `Main`
+  (S1.16), whose new ruleset id is unknown until apply.
+- **An allow-list of attributes:** the real plan gives no attribute to list.
+
 ## 2026-12-12 — D17 Review fixes to the S1 build
 
 Status: decided in the S1 build, from the independent review of pull request #76.
