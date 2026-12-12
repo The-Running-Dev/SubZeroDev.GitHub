@@ -5,5 +5,17 @@
     "SubZeroDev.MemoryKit",
     "SubZeroDev.WindowManager"
   ],
-  "adoptions": []
+  "adoptions": [
+    {
+      "owner": "The-Running-Dev",
+      "name": "SubZeroDev.Studio",
+      "id": 1493969631,
+      "main_ruleset_id": null,
+      "previous_ruleset_ids": [],
+      "checks": [],
+      "pins": {},
+      "reductions": [],
+      "initialise_main": false
+    }
+  ]
 }
