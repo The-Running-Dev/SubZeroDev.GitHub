@@ -37,8 +37,7 @@ state. "Fixture" means a fake runner or mocked-provider test, with no GitHub wri
 5. **S6** — the converge check and docs.
 
 ## S1 — Adopt one public repository end to end
-Status: todo
-Blocked by: a separate execution assignment and the operator's `TF_VAR_state_passphrase`, for the live criteria S1.3, S1.4, S1.8, S1.9, S1.11, S1.21 (live check) and S1.32. Everything else is built and tested (D16).
+Status: done
 Delivers: I can bring one existing public repository that has its own `Main` ruleset and
 classic protection under management with a prepare command, a reviewed pull request and an
 apply command, keeping its required checks and its stricter settings, and never leaving its
@@ -240,14 +239,7 @@ Acceptance:
       reduction;
     - an added bypass actor, admins no longer bound, and a widened merge-method set are
       each reported as a weakening.
-  - S1.32 *(pass-2 F10, disposable repository; implementation-dependent)* In a disposable
-    repository under The-Running-Dev, three cases:
-    - deleting the managed `Main` ruleset leads the converge check to report
-      `BindingLost`, and `adopt:apply` creates a new one;
-    - recreating a `Main` ruleset with a new id, then `adopt:rebind`, records old → new in
-      `previous_ruleset_ids` and leaves `checks` unchanged; after merge, `adopt:apply`
-      imports the new id and verifies;
-    - a plain `tofu plan` never imports in any of these states.
+  - S1.32 Moved to S6 as S6.9 (D19): its first case needs S6's converge check.
   - S1.33 *(pass-2 F1, first half)* Each of `GITHUB_OWNER`, `GITHUB_ORGANIZATION`,
     `GITHUB_BASE_URL`, `GH_HOST`, `GH_ENTERPRISE_TOKEN` and `GITHUB_ENTERPRISE_TOKEN` makes
     every adopt command exit `ProviderEnvironment` before any `tofu` or `gh` process
@@ -570,5 +562,13 @@ Acceptance:
       `PreexistingIncomplete` naming it;
     - a new YAML with no record → `RecordMissing`;
     - a name in both `preexisting` and `adoptions` → `Uncategorised`.
+  - S6.9 *(was S1.32, pass-2 F10, D19; disposable repository)* In a disposable
+    repository under The-Running-Dev, three cases:
+    - deleting the managed `Main` ruleset leads `check:adoption` to report
+      `BindingLost`, and `adopt:apply` creates a new one;
+    - recreating a `Main` ruleset with a new id, then `adopt:rebind`, records old → new in
+      `previous_ruleset_ids` and leaves `checks` unchanged; after merge, `adopt:apply`
+      imports the new id and verifies;
+    - a plain `tofu plan` never imports in any of these states.
 Out of scope: scheduling the check in CI (the state is local), an owner option for
 `new-repository` / `new-project`.

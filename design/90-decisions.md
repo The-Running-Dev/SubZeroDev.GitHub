@@ -4,6 +4,25 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 
 Once the entries pass 64 KiB, `node tools/decisions.ts --rotate` moves the oldest word for word into `design/decisions/` and lists every entry in an `## Index` here; `--show "<words>"` prints an archived one.
 
+## 2026-12-12 — D19 S1.32 moves to S6
+
+Status: decided by the owner after S1's live run.
+
+Context: S1.32 tests, in a disposable repository, that a deleted `Main` ruleset is
+reported as `BindingLost`, that `adopt:rebind` binds a recreated one, and that a plain
+`tofu plan` never imports. The converge check that reports `BindingLost` is
+`check:adoption`, which S6 builds, and S6 depends on S1. Kept in S1, the criterion could
+never pass, and S1 and every slice after it would stay blocked.
+
+Chosen: move all three cases to S6 as S6.9, run in one disposable repository once
+`check:adoption` exists. S1 is done on its other criteria, all of which passed, the live
+ones on SubZeroDev.GameEngine on 2026-12-12.
+
+Rejected:
+- **Running the rebind case now and moving only `BindingLost`:** it splits one
+  disposable-repository test across two slices and creates and deletes a repository twice.
+- **Building a converge check inside S1:** it duplicates S6's `check:adoption`.
+
 ## 2026-12-12 — D18 U4: unknown values in an adoption plan
 
 Status: decided at S1.9, from the real GameEngine plan of S1.11.
