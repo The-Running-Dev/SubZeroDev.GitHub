@@ -5,16 +5,17 @@ description: The root module, its variables and outputs, the provider, and state
 
 # OpenTofu configuration
 
-The configuration is small. The root module turns each definition file into one instance of `modules/repository`.
+The configuration is small. The root module turns each definition file into one instance of `modules/repository`, under the provider of the owner whose folder holds the file.
 
 ```text
 .
 ├── versions.tf            OpenTofu and provider versions, state and plan encryption
-├── providers.tf           The github provider, owned by var.owner
-├── variables.tf           owner, state_passphrase, bootstrap_repositories
-├── main.tf                One module instance per repositories/*.yaml
-├── outputs.tf             The repositories output
-├── repositories/          One definition per repository
+├── providers.tf           One github provider per owner
+├── variables.tf           state_passphrase, bootstrap_repositories, adopt
+├── main.tf                One module instance per repositories/<owner>/*.yaml, and the canaries
+├── outputs.tf             The repositories output and the refusals
+├── config/adoptions.json  Adoption records
+├── repositories/          One folder per owner, one definition per repository
 └── modules/repository/    The standard: github_repository and the Main ruleset
 ```
 
@@ -29,7 +30,9 @@ The configuration is small. The root module turns each definition file into one 
 
 ## Root module
 
-`main.tf` builds a map from `fileset("repositories", "*.yaml")`, keyed by the file name without `.yaml`. A file that is empty, or only whitespace, maps to `null`, and every key then takes its default. Otherwise the file is read with `yamldecode`.
+`main.tf` reads `repositories/The-Running-Dev/` and `repositories/AbsoluteZeroDev/`. For each owner it builds a map from `fileset("repositories/<owner>", "*.yaml")`, keyed by the file name without `.yaml`. A file that is empty, or only whitespace, maps to `null`, and every key then takes its default. Otherwise the file is read with `yamldecode`. A name may sit in one owner's folder only; a name in both fails the plan.
+
+A definition with a record in `config/adoptions.json` is left out of a plain plan until `adopt:apply` has imported it; see [Day-to-day operations](10-operations.md#bring-an-existing-repository-under-management).
 
 ```hcl
 module "repository" {
@@ -41,26 +44,34 @@ module "repository" {
   # … homepage_url, visibility, topics, auto_init, required_checks
   enforcement     = contains(var.bootstrap_repositories, each.key) ? "disabled" : "active"
 }
+
+module "organization_repository" {
+  source    = "./modules/repository"
+  for_each  = local.repositories["AbsoluteZeroDev"]
+  providers = { github = github.absolutezerodev }
+  # … the same arguments
+}
 ```
 
-Resource addresses follow the file name, for example `module.repository["SubZeroDev.Thing"].github_repository.this`. Renaming a definition file is therefore a remove plus an add, which archives the old repository and creates a new one. To rename a repository, use a `moved` block or `tofu state mv` instead.
+`module.repository` holds The-Running-Dev's repositories and `module.organization_repository` holds AbsoluteZeroDev's. Resource addresses follow the file name, for example `module.repository["SubZeroDev.Thing"].github_repository.this`. Renaming a definition file is therefore a remove plus an add, which archives the old repository and creates a new one. To rename a repository, use a `moved` block or `tofu state mv` instead.
 
 ## Variables
 
 | Variable | Type | Default | Purpose |
 | --- | --- | --- | --- |
-| `owner` | string | `The-Running-Dev` | The account that owns every managed repository. |
 | `state_passphrase` | string | None | Passphrase for state and plan encryption. Set `TF_VAR_state_passphrase`. Must be at least 16 characters. |
 | `bootstrap_repositories` | list of strings | `[]` | Repositories whose ruleset is temporarily `disabled` so an existing history can be pushed. |
+| `adopt` | list of strings | `[]` | Repositories `adopt:apply` imports in this run. |
 
 `bootstrap_repositories` is meant to be set only by `new-repository.ts --path`, through the environment of a single run. Leave it empty otherwise.
 
 ## Outputs
 
-`repositories` is a map keyed by repository name:
+`repositories` is a map keyed by repository name, covering both owners:
 
 | Field | Example |
 | --- | --- |
+| `owner` | `The-Running-Dev` or `AbsoluteZeroDev` |
 | `html_url` | `https://github.com/The-Running-Dev/SubZeroDev.Thing` |
 | `http_clone_url` | `https://github.com/The-Running-Dev/SubZeroDev.Thing.git` |
 | `ruleset_id` | The numeric id of the `Main` ruleset. |
@@ -75,11 +86,18 @@ tofu output -json repositories
 
 ```hcl
 provider "github" {
-  owner = var.owner
+  owner = "The-Running-Dev"
+}
+
+provider "github" {
+  alias = "absolutezerodev"
+  owner = "AbsoluteZeroDev"
 }
 ```
 
-The provider reads its token from `GITHUB_TOKEN`. No token is stored in the configuration or the state.
+Both providers read their token from `GITHUB_TOKEN`. No token is stored in the configuration or the state. `GITHUB_OWNER` or `GITHUB_ORGANIZATION` in the environment would override these owners, so the scripts refuse to run with either set.
+
+Each provider also reads one canary repository in `main.tf`: `SubZeroDev.GitHub` for The-Running-Dev and `SubZeroDev.PluginKit` for AbsoluteZeroDev. A postcondition checks the full name and id, so a provider that resolves the wrong owner fails the plan before anything is applied. Each canary's name returns 404 under the other owner, and `tests/canary.test.ts` checks it.
 
 ## State and plan encryption
 

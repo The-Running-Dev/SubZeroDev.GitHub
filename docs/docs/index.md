@@ -5,14 +5,14 @@ sidebar_position: 1
 
 # SubZeroDev.GitHub
 
-Every GitHub repository under `The-Running-Dev` gets the same settings and the same `Main` ruleset, defined once in OpenTofu. A new project is one command; nothing is set by hand in the GitHub UI.
+Every managed GitHub repository under `The-Running-Dev` and the `AbsoluteZeroDev` organization gets the same settings and the same `Main` ruleset, defined once in OpenTofu. A new project is one command; nothing is set by hand in the GitHub UI.
 
 ## Documentation
 
 Each part has its own page on the [documentation site](/):
 
 - [Getting started](/getting-started): tools, the state passphrase and the GitHub token.
-- [The repository standard](/repository-standard) and [repository definitions](/repository-definitions): what every repository gets, and the keys of `repositories/<name>.yaml`.
+- [The repository standard](/repository-standard) and [repository definitions](/repository-definitions): what every repository gets, and the keys of `repositories/<owner>/<name>.yaml`.
 - [Create a project](/new-project), [create a repository](/new-repository) and [add a project language](/add-project-language): the three scripts, option by option.
 - [Plan guards](/plan-guards): what is checked before every apply.
 - [OpenTofu configuration](/opentofu-configuration) and [day-to-day operations](/operations): changing, importing and archiving repositories.
@@ -108,26 +108,27 @@ Required status checks take `context` or `context@integration_id` (15368 is GitH
 node scripts/new-repository.ts --name SubZeroDev.Thing --required-check 'build / Result@15368'
 ```
 
-Add `--plan-only` to see the plan without applying anything. The script refuses any plan that destroys or replaces a resource unless `--force` is given.
+The repository is created under The-Running-Dev, in `repositories/The-Running-Dev/<name>.yaml`. Add `--plan-only` to see the plan without applying anything.
 
-For automation authorized to create only the named repository, pass `--target-scoped`
-to both the preview and the publishing invocation. Each exact saved plan is checked
-immediately before apply: creation must create only the named repository and its
-`Main` ruleset; after pushing `main`, activation may only update that ruleset's
-enforcement from `disabled` to `active`, with every other attribute unchanged and
-known. Unrelated no-ops are allowed. Imports, moves, other creates or updates,
-deletions and replacements are refused, even with `--force`. A preview does not
-authorize a later plan. Without `--target-scoped`, the existing whole-configuration
-behavior is unchanged. `--capabilities` prints `{"targetScoped":true}` so callers can
-check for the guard before relying on it.
+Every saved plan is checked immediately before apply: creation must create only the
+named repository and its `Main` ruleset; after pushing `main`, activation may only
+update that ruleset's enforcement from `disabled` to `active`, with every other
+attribute unchanged and known. Unrelated no-ops are allowed. Imports, moves, other
+creates or updates, deletions and replacements are refused, even with `--force`, which
+only overwrites an existing definition. A preview does not authorize a later plan.
+`--target-scoped` is still accepted and changes nothing; `--capabilities` prints
+`{"targetScoped":true}` so callers can check for the guard before relying on it.
 
-If scoped publishing stops, its error reports the completed apply/push stages and
+The script runs only on the state host, one run at a time, and refuses with
+`AdoptionPending` while an adoption is prepared but not applied.
+
+If publishing stops, its error reports the completed apply/push stages and
 the retained definition path. A failed apply can be partial; verify remote state
 before retrying. The script does not roll back a created repository or a push.
 
 ## Change a repository
 
-Each repository is `repositories/<name>.yaml`. Every key is optional:
+Each repository is `repositories/<owner>/<name>.yaml`, under `The-Running-Dev/` or `AbsoluteZeroDev/`. Every key is optional:
 
 ```yaml
 description: 'Does a thing'
@@ -151,7 +152,7 @@ tofu apply change.tfplan
 
 ## Change the standard
 
-Edit `modules/repository/main.tf`. The next `tofu apply` brings every repository in `repositories/` into line.
+Edit `modules/repository/main.tf`. The next `tofu apply` brings every repository of both owners into line.
 
 ## Bring an existing repository under management
 
@@ -159,6 +160,7 @@ Adopt it in two steps, never with a hand-run `tofu import`. On a branch, `adopt:
 
 ```bash
 npm run adopt:prepare -- --owner The-Running-Dev --name SubZeroDev.Thing
+npm run adopt:prepare -- --owner AbsoluteZeroDev --name SubZeroDev.Infra
 ```
 
 After that pull request merges, `npm run adopt:apply` on the state host imports the repository and its `Main` ruleset, verifies `Main`, and only then removes classic branch protection. [Day-to-day operations](/operations) covers reductions, pins, `adopt:rebind` and `adopt:takeover`.

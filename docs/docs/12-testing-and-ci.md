@@ -33,12 +33,14 @@ Run `npm ci` once first. The scripts run TypeScript directly, so there is no bui
 | `tests/project.test.ts` | The shared project library: names, generated files, commands sections, `.gitignore` sections. |
 | `tests/new-project.test.ts` | `new-project.ts` end to end, in throwaway folders. |
 | `tests/new-repository.test.ts` | `new-repository.ts`, its plan guards and the publish flow, against the `tofu` stand-in and a local bare `origin`. |
+| `tests/adopt-repository.test.ts`, `tests/adoption-lib.test.ts` | The adopt commands and their libraries against a faked GitHub and `tofu`: the refusals, the plan guard for imports, the run lock and the state host. |
+| `tests/canary.test.ts` | Each provider canary in `main.tf` resolves under its owner with its id, and returns 404 under the other owner. It reads two public repositories from the GitHub API, with `GITHUB_TOKEN` when set. |
 | `tests/add-project-language.test.ts` | Planning, conflicts and idempotence of `add-project-language.ts`. |
 | `tests/check-typescript-hold.test.ts` | `check-typescript-hold.ts` with the npm registry faked: reading the hold, the version ranges, and where the failure says the hold moves. |
 | `tests/check-actionlint-version.test.ts` | `check-actionlint-version.ts` with the GitHub API faked: reading the pin, comparing versions, the checksum it prints or points to, and the token it sends. |
 | `tests/test-documentation.test.ts` | `build/Test-Documentation.ps1` against Markdown fixtures with its own rules file: link targets, heading anchors, terminology warnings and the generated-file check. Skipped where `pwsh` is not installed. A run that ends with no exit code, as when PowerShell crashes while starting, is repeated once. |
 
-`tests/helpers.ts` holds the shared fixtures: temporary folders removed after each test, a copy of `scripts/` with an empty `repositories/` for running a CLI, a memory log, Git helpers, and `tofuMock`, a recording stand-in that returns canned plans and outputs. The entry points take a `Context`, so the tests pass these in place of the real process runner; see [Script internals](13-script-internals.md#context).
+`tests/helpers.ts` holds the shared fixtures: temporary folders removed after each test, a copy of `scripts/` with an empty `repositories/The-Running-Dev/`, a state host file and an empty `config/adoptions.json` for running a CLI, a memory log, Git helpers, and `tofuMock`, a recording stand-in that returns canned plans and outputs. The entry points take a `Context`, so the tests pass these in place of the real process runner; see [Script internals](13-script-internals.md#context).
 
 ## OpenTofu tests
 
@@ -52,10 +54,13 @@ Run `npm ci` once first. The scripts run TypeScript directly, so there is no bui
 | `module.tftest.hcl` · `disabled_enforcement_is_passed_through` | `enforcement = "disabled"` reaches the ruleset. |
 | `module.tftest.hcl` · `invalid_visibility_is_rejected` | Variable validation for `visibility`. |
 | `module.tftest.hcl` · `invalid_enforcement_is_rejected` | Variable validation for `enforcement`. |
-| `repository.tftest.hcl` · `every_yaml_file_becomes_a_repository` | Each file in `repositories/` becomes one module instance. |
+| `repository.tftest.hcl` · `every_yaml_file_becomes_a_repository` | Each file in `repositories/<owner>/` becomes one module instance. |
 | `repository.tftest.hcl` · `managed_repository_ruleset_is_active` | Rulesets are `active` by default. |
 | `repository.tftest.hcl` · `bootstrap_disables_the_ruleset` | `bootstrap_repositories` disables only the named ruleset. |
 | `repository.tftest.hcl` · `short_passphrase_is_rejected` | A passphrase under 16 characters fails validation. |
+| `repository.tftest.hcl` · `organization_canary_under_the_wrong_owner_fails`, `personal_canary_with_another_id_fails` | A canary that resolves to another owner or id fails the plan. |
+
+`tests/fixtures/adoption/` holds small configurations for the adoption gating: pending, stopped and completed adoptions, AbsoluteZeroDev definitions under `module.organization_repository`, and the refusals of a name under both owners or a lost progress file, which `tofu validate` already reports.
 
 The same file then writes definitions with `new-repository.ts` and decodes them with OpenTofu itself. It checks that descriptions and visibility survive unchanged, that topics stay strings even when YAML would read them as booleans or numbers, that `integration_id` stays a number, and that `auto_init: false` is a boolean. See [Repository definitions](04-repository-definitions.md).
 
@@ -107,7 +112,7 @@ actionlint does not fetch a reusable workflow from another repository, so on its
 
 The workflow starts from `permissions: {}`, and each job asks only for `contents: read`. Every action is pinned to a full commit SHA, and checkout does not keep credentials. `.github/dependabot.yml` opens a weekly pull request to move those pins, and another for the npm packages. `@types/node` stays on the major version of the oldest supported Node.js. It also updates the versions the Node.js, C# and Java starters write, from the manifests in `scripts/starters/versions/`; the starter's smoke test then builds a project with each update before it merges. The npm starter versions are caret ranges, so only a new major opens a pull request. The starter's TypeScript stays below 6.1, the limit of the `typescript-eslint` it lints with. The `TypeScript hold` job reads that `ignore` entry and fails the weekly run once the latest `typescript-eslint` supports the held version; its message names the version to move the entry to, or says to remove it. It asks the npm registry, so it does not run on pull requests and `CI result` does not wait for it.
 
-This repository's own definition, `repositories/SubZeroDev.GitHub.yaml`, requires two checks: `CI result` and `docs / Build`. Requiring `CI result` instead of each matrix job means a job can be added, renamed or moved to another runner without changing the definition. Renaming `CI result` itself, or the `Build` job of the documentation workflow, needs the same rename in the definition, or pull requests wait on a check that never reports.
+This repository's own definition, `repositories/The-Running-Dev/SubZeroDev.GitHub.yaml`, requires two checks: `CI result` and `docs / Build`. Requiring `CI result` instead of each matrix job means a job can be added, renamed or moved to another runner without changing the definition. Renaming `CI result` itself, or the `Build` job of the documentation workflow, needs the same rename in the definition, or pull requests wait on a check that never reports.
 
 ## Documentation
 

@@ -5,6 +5,7 @@ import type { Context } from './context.ts';
 import { fail } from './errors.ts';
 import { readBranchFacts, readRepository, readRuleset, readRulesForBranch, requiredCheck } from './github.ts';
 import type { BranchFacts, BranchRule, RequiredCheck, Ruleset } from './github.ts';
+import { moduleAddress } from './owners.ts';
 import type { AdoptionRecord, Owner } from './owners.ts';
 import { canonical as protectionCanonical, compareProtection, effectiveProtection, standardRules, unlisted } from './protection.ts';
 import type { EffectiveProtection, Reduction, RepositoryProtection } from './protection.ts';
@@ -159,8 +160,8 @@ export function assertAdoptionPlan(plan: Plan, selected: readonly AdoptionRecord
   const refuse = (address: string, why: string): never => fail('PlanRefused', `${address}: ${why}.`);
   const targets = new Map<string, { record: AdoptionRecord; kind: 'repository' | 'ruleset' }>();
   for (const record of selected) {
-    targets.set(`module.repository["${record.name}"].github_repository.this`, { record, kind: 'repository' });
-    targets.set(`module.repository["${record.name}"].github_repository_ruleset.main`, { record, kind: 'ruleset' });
+    targets.set(`${moduleAddress(record.owner, record.name)}.github_repository.this`, { record, kind: 'repository' });
+    targets.set(`${moduleAddress(record.owner, record.name)}.github_repository_ruleset.main`, { record, kind: 'ruleset' });
   }
   for (const { address, previous_address: moved, change } of plan.resource_changes ?? []) {
     const { actions } = change;

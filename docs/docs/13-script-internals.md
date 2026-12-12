@@ -24,7 +24,7 @@ scripts/
 │   ├── files.ts              writeProjectFile and line ending normalization
 │   ├── log.ts                Console output
 │   ├── project.ts            Languages, commands and the common generated files
-│   ├── yaml.ts               Writes repositories/*.yaml
+│   ├── yaml.ts               Writes repositories/<owner>/*.yaml
 │   ├── plan-guard.ts         The plan guards
 │   └── publishing.ts         nuget.org trusted publishing names and the policy to print
 └── starters/

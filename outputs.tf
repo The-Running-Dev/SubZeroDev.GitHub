@@ -1,11 +1,33 @@
 output "repositories" {
-  description = "Managed repositories, keyed by name."
-  value = {
-    for name, repository in module.repository : name => {
-      html_url       = repository.html_url
-      http_clone_url = repository.http_clone_url
-      ruleset_id     = repository.ruleset_id
-    }
+  description = "Managed repositories of both owners, keyed by name."
+  value = merge(
+    {
+      for name, repository in module.repository : name => {
+        owner          = "The-Running-Dev"
+        html_url       = repository.html_url
+        http_clone_url = repository.http_clone_url
+        ruleset_id     = repository.ruleset_id
+      }
+    },
+    {
+      for name, repository in module.organization_repository : name => {
+        owner          = "AbsoluteZeroDev"
+        html_url       = repository.html_url
+        http_clone_url = repository.http_clone_url
+        ruleset_id     = repository.ruleset_id
+      }
+    },
+  )
+
+  # I7: one owner per name, so the merge above loses nothing.
+  precondition {
+    condition     = length(local.duplicates) == 0
+    error_message = "A name is defined under both owners in repositories/: ${join(", ", local.duplicates)}. Keep it in its owner's folder only."
+  }
+
+  precondition {
+    condition     = length(local.preexisting_adopted) == 0
+    error_message = "config/adoptions.json lists a name as both preexisting and adopted: ${join(", ", local.preexisting_adopted)}."
   }
 
   # A plan that is not adopt:apply's own refuses while an adoption run is cut short: its
@@ -20,9 +42,13 @@ output "repositories" {
     error_message = "No .adoption/progress file on the state host for: ${join(", ", local.unrecorded)}. Without it the plan would drop the repository and archive it. Restore the file from Dropbox version history, or re-run `npm run adopt:prepare` for one not yet applied."
   }
 
-  # Every name adopt:apply passes has an adoption record and a definition.
+  # Every name adopt:apply passes has an adoption record and a definition in its owner's folder.
   precondition {
-    condition     = alltrue([for name in var.adopt : contains(keys(local.adoptions), name) && contains(keys(local.definitions), name)])
-    error_message = "var.adopt names a repository without an adoption record and a definition in repositories/: ${join(", ", var.adopt)}."
+    condition = alltrue([
+      for name in var.adopt : anytrue([
+        for owner in local.owners : contains(keys(local.adoptions[owner]), name) && contains(keys(local.definitions[owner]), name)
+      ])
+    ])
+    error_message = "var.adopt names a repository without an adoption record and a definition in repositories/<owner>/: ${join(", ", var.adopt)}."
   }
 }

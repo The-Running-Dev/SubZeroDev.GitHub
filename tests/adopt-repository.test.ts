@@ -48,7 +48,7 @@ function record(world: World, repository = name): AdoptionRecord {
 }
 
 function yamlFor(world: World, repository = name): string {
-  return readFileSync(join(world.root, 'repositories', `${repository}.yaml`), 'utf8');
+  return readFileSync(join(world.root, 'repositories', owner, `${repository}.yaml`), 'utf8');
 }
 
 function snapshotFor(world: World, repository = name): Snapshot {
@@ -108,14 +108,24 @@ describe('adopt:prepare', () => {
     throwsCode(() => prepare(world, { names: ['Excluded.Repo'] }), 'Excluded');
     assert.deepEqual(world.github.calls, []);
     assert.deepEqual(world.tofu.calls, []);
-    assert.equal(existsSync(join(world.root, 'repositories', 'Excluded.Repo.yaml')), false);
+    assert.equal(existsSync(join(world.root, 'repositories', owner, 'Excluded.Repo.yaml')), false);
+    assert.equal(existsSync(lockFile(world)), false);
+  });
+
+  test('refuses a name already defined under the other owner, writing nothing (I7)', (t) => {
+    const world = createWorld(t);
+    writeJson(join(world.root, 'repositories', 'AbsoluteZeroDev', `${name}.yaml`), {});
+    throwsCode(() => prepare(world), 'Managed');
+    assert.throws(() => prepare(world), /already defined under AbsoluteZeroDev in repositories\/AbsoluteZeroDev\/; one name has one owner\./);
+    assert.equal(existsSync(join(world.root, 'repositories', owner, `${name}.yaml`)), false);
+    assert.deepEqual(readAdoptions(world.root).adoptions, []);
     assert.equal(existsSync(lockFile(world)), false);
   });
 
   test('refuses an excluded repository that answers under another name, writing nothing (S1.1)', (t) => {
     const world = createWorld(t, [[engineRepository({ id: 555, name: 'Renamed.Repo' }), []]]);
     throwsCode(() => prepare(world, { names: ['Renamed.Repo'] }), 'Excluded');
-    assert.equal(existsSync(join(world.root, 'repositories', 'Renamed.Repo.yaml')), false);
+    assert.equal(existsSync(join(world.root, 'repositories', owner, 'Renamed.Repo.yaml')), false);
     assert.equal(existsSync(snapshotPath(world.root, owner, 'Renamed.Repo')), false);
     assert.deepEqual(readAdoptions(world.root).adoptions, []);
     assert.deepEqual(writes(world), []);
@@ -124,7 +134,7 @@ describe('adopt:prepare', () => {
   test('a second run with nothing changed rewrites nothing (S1.24)', (t) => {
     const world = createWorld(t);
     prepare(world);
-    const paths = [join(world.root, 'repositories', `${name}.yaml`), join(world.root, 'config', 'adoptions.json'), snapshotPath(world.root, owner, name)];
+    const paths = [join(world.root, 'repositories', owner, `${name}.yaml`), join(world.root, 'config', 'adoptions.json'), snapshotPath(world.root, owner, name)];
     const times = paths.map((path) => statSync(path).mtimeMs);
     const texts = paths.map((path) => readFileSync(path, 'utf8'));
     assert.equal(prepare(world)[0].result, 'AlreadyPrepared');
@@ -135,11 +145,11 @@ describe('adopt:prepare', () => {
   test('finishes a stopped prepare and deletes what it left half-written (S1.24)', (t) => {
     const world = createWorld(t);
     prepare(world);
-    rmSync(join(world.root, 'repositories', `${name}.yaml`));
+    rmSync(join(world.root, 'repositories', owner, `${name}.yaml`));
     writeFileSync(join(world.root, 'config', 'adoptions.json.adopt-tmp'), '{');
     const recordTime = statSync(join(world.root, 'config', 'adoptions.json')).mtimeMs;
     assert.equal(prepare(world)[0].result, 'Completed');
-    assert.ok(existsSync(join(world.root, 'repositories', `${name}.yaml`)));
+    assert.ok(existsSync(join(world.root, 'repositories', owner, `${name}.yaml`)));
     assert.equal(statSync(join(world.root, 'config', 'adoptions.json')).mtimeMs, recordTime);
     assert.equal(existsSync(join(world.root, 'config', 'adoptions.json.adopt-tmp')), false);
     assert.match(world.ctx.log.text(), /left by a stopped run/);
@@ -217,7 +227,6 @@ describe('adopt:prepare', () => {
     const world = createWorld(t);
     throwsCode(() => prepare(world, { names: [] }), 'InvalidOption');
     assert.throws(() => prepare(world, { names: ['bad name'] }), /may contain only/);
-    throwsCode(() => prepare(world, { owner: 'AbsoluteZeroDev' }), 'InvalidOption');
     world.ctx.env = adoptionEnv({ GITHUB_OWNER: 'someone', GITHUB_TOKEN: '' });
     throwsCode(() => prepare(world), 'ProviderEnvironment');
     world.ctx.env = adoptionEnv({ GITHUB_TOKEN: '' });
@@ -245,7 +254,7 @@ describe('adopt:prepare', () => {
   test('a protection the standard would weaken needs a listed reduction (S1.31)', (t) => {
     const world = createWorld(t, [[engineRepository({ classic: classicFor(engineChecks, { required_linear_history: { enabled: true } }) }), [mainRuleset(77)]]]);
     throwsCode(() => prepare(world), 'ReductionNotApproved');
-    assert.equal(existsSync(join(world.root, 'repositories', `${name}.yaml`)), false);
+    assert.equal(existsSync(join(world.root, 'repositories', owner, `${name}.yaml`)), false);
     const [report] = prepare(world, { reduce: [parseReduction('linear_history=false:squash merges keep main linear')] });
     assert.deepEqual(report.reductions.map((entry) => entry.field), ['linear_history']);
     const [result] = apply(world);

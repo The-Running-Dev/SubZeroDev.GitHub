@@ -44,11 +44,16 @@ jobs:
       - run: npm run lint
 
       # One cell measures coverage; the floors in package.json sit just under the current figures,
-      # so new code that lands untested fails here.
+      # so new code that lands untested fails here. The token only lifts the rate limit on the
+      # canary test's read-only lookups of two public repositories (S2.11).
       - if: matrix.os != 'ubuntu-latest' || matrix.node != '24'
         run: npm test
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
       - if: matrix.os == 'ubuntu-latest' && matrix.node == '24'
         run: npm run test:coverage
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
 
   node-smoke:
     name: Node smoke (${{ matrix.os }}, Node ${{ matrix.node }})
@@ -243,7 +248,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
 
   # The one check the Main ruleset requires from this workflow, so the matrices can change
-  # without touching repositories/SubZeroDev.GitHub.yaml.
+  # without touching repositories/The-Running-Dev/SubZeroDev.GitHub.yaml.
   result:
     name: CI result
     if: always()

@@ -1,15 +1,15 @@
 // Brings an existing repository under OpenTofu (design/10-design.md, design/20-contract.md).
 //
-//   adopt:prepare -- --owner The-Running-Dev --name <repo>... [--pin <check>=<app id>|any]
+//   adopt:prepare -- --owner <The-Running-Dev|AbsoluteZeroDev> --name <repo>... [--pin <check>=<app id>|any]
 //                    [--reduce <field>=<value>:<reason>] [--refresh]
 //     On a branch: reads the repository and its protection into .adoption/snapshots/, writes
-//     repositories/<repo>.yaml and the record in config/adoptions.json, and checks the import
+//     repositories/<owner>/<repo>.yaml and the record in config/adoptions.json, and checks the import
 //     plan. Changes nothing on GitHub or in the state.
 //   adopt:apply
 //     From origin/main, for every record not yet complete: compares GitHub with the snapshot,
 //     imports, verifies the Main ruleset, and only then removes classic protection on main.
 //     A stopped run is finished by running it again.
-//   adopt:rebind -- --owner The-Running-Dev --name <repo>
+//   adopt:rebind -- --owner <owner> --name <repo>
 //     Records the new id of a Main ruleset that was deleted and recreated outside tofu.
 //   adopt:takeover -- --from <old host>|none
 //     Makes this host the state host, at a terminal.
@@ -94,6 +94,23 @@ function readJson<T>(path: string): T | null {
 
 export function readProgress(root: string, owner: Owner, name: string): Progress | null {
   return readJson<Progress>(progressPath(root, owner, name));
+}
+
+// new-repository and new-project plan the whole configuration, so they wait until every
+// adoption is complete and none is half applied (AdoptionPending).
+export function assertNoAdoptionPending(root: string): void {
+  const pending = readAdoptions(root).adoptions
+    .filter((record) => readProgress(root, record.owner, record.name)?.phase !== 'complete')
+    .map((record) => `${record.owner}/${record.name}`);
+  for (const owner of owners) {
+    const dir = join(root, '.adoption', 'progress', owner);
+    if (!existsSync(dir)) continue;
+    for (const file of readdirSync(dir).filter((entry) => entry.endsWith('.json'))) {
+      if (readJson<Progress>(join(dir, file))?.phase === 'applying') pending.push(`${owner}/${file.slice(0, -'.json'.length)}`);
+    }
+  }
+  const names = [...new Set(pending)];
+  if (names.length) fail('AdoptionPending', `adoptions not complete: ${names.join(', ')}; run adopt:apply first.`);
 }
 
 function stateSerial(root: string): number | null {
@@ -277,7 +294,9 @@ export function prepareAdoption(options: PrepareOptions, ctx: Context, machine: 
   const adoptions = readAdoptions(ctx.root);
   for (const name of names) {
     if (adoptions.preexisting.includes(name)) fail('Managed', `${name} was managed before adoption began (config/adoptions.json preexisting).`);
-    definitionPath(ctx.root, owner, name);
+    for (const other of owners.filter((candidate) => candidate !== owner)) {
+      if (existsSync(definitionPath(ctx.root, other, name))) fail('Managed', `${name} is already defined under ${other} in repositories/${other}/; one name has one owner.`);
+    }
   }
   const lock = acquireRunLock(ctx.root, 'adopt:prepare', machine, ctx.log);
   try {

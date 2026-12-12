@@ -1,9 +1,11 @@
 // What a repository created with --publish needs outside GitHub: the nuget.org trusted
 // publishing policy, which nuget.org offers no API for.
 
-// The account that owns every managed repository (var.owner in variables.tf; TF_VAR_owner
-// overrides it), and the nuget.org profile its packages are published under.
-export const defaultOwner = 'The-Running-Dev';
+import type { Owner } from './owners.ts';
+
+// The owner new-repository and new-project create under (repositories/The-Running-Dev/, the
+// default provider in providers.tf), and the nuget.org profile its packages are published under.
+export const defaultOwner: Owner = 'The-Running-Dev';
 export const nugetUser = 'therunningdev';
 // The caller workflow the C# starter writes; a nuget.org policy names this file.
 export const publishWorkflowFile = 'dotnet.yml';

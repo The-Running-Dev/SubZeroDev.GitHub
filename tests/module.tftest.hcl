@@ -2,7 +2,8 @@
 mock_provider "github" {}
 
 variables {
-  name = "Example.Repository"
+  name             = "Example.Repository"
+  release_reviewer = "The-Running-Dev"
 }
 
 run "standard_repository_settings" {

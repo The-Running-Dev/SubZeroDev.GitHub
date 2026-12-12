@@ -1,9 +1,3 @@
-variable "owner" {
-  description = "GitHub account that owns every managed repository."
-  type        = string
-  default     = "The-Running-Dev"
-}
-
 variable "state_passphrase" {
   description = "Passphrase for state and plan encryption. Set TF_VAR_state_passphrase."
   type        = string

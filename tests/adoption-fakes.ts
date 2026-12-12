@@ -316,7 +316,7 @@ export function readJsonFile<T = any>(path: string): T {
 export function createWorld(t: TestContext, repositories: Array<[FakeRepository, FakeRuleset[]]> = [[engineRepository(), [mainRuleset(77)]]]): World {
   const root = join(tempDir(t), 'checkout');
   mkdirSync(join(root, '.git'), { recursive: true });
-  mkdirSync(join(root, 'repositories'), { recursive: true });
+  mkdirSync(join(root, 'repositories', owner), { recursive: true });
   writeJson(join(root, '.adoption', 'host.json'), { host, since: '2026-12-01T00:00:00Z', state_serial: 1, state_lineage: 'lineage' });
   writeJson(join(root, 'config', 'adoptions.json'), { preexisting: ['SubZeroDev.GitHub'], adoptions: [] });
   writeJson(join(root, 'config', 'adoption-exclusions.json'), { repositories: [{ owner, name: 'Excluded.Repo', id: 555, baseline: {} }] });

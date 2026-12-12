@@ -1,4 +1,4 @@
-// Writes repositories/<name>.yaml by hand: every string is single-quoted, so no YAML
+// Writes repositories/<owner>/<name>.yaml by hand: every string is single-quoted, so no YAML
 // library is needed and no value can turn into another YAML type.
 
 export interface RepositoryDefinition {

@@ -17,7 +17,7 @@ node scripts/new-project.ts --name SubZeroDev.Thing --language node --descriptio
    - the name is valid;
    - Git is on `PATH`, and so is Graphify when `--graphify-hook` is given;
    - the project folder does not exist yet;
-   - unless `--local-only` is given, OpenTofu is on `PATH`, `TF_VAR_state_passphrase` is at least 16 characters, and `repositories/<name>.yaml` does not exist.
+   - unless `--local-only` is given: OpenTofu is on `PATH`; `TF_VAR_state_passphrase` is at least 16 characters; the name is not defined under either owner in `repositories/`; it runs on the state host, takes `.adoption/run.lock`, and no adoption is pending. See [new-repository.ts](06-new-repository.md#before-it-plans).
 2. **Writes the common files.** These are the same for every language; see [Generated projects](11-generated-projects.md).
 3. **Initializes Git** on a `main` branch, with the optional commit identity for this repository only.
 4. **Runs the language starter**, unless `--skip-language-starter` is given.
@@ -102,7 +102,7 @@ Preview the GitHub changes before committing to them:
 node scripts/new-project.ts --name SubZeroDev.Thing --language node --plan-only
 ```
 
-After `--plan-only`, the scaffold and its commit stay on disk, and the definition written for the plan is removed from `repositories/` again. Publish it with `new-repository.ts --path`.
+After `--plan-only`, the scaffold and its commit stay on disk, and the definition written for the plan is removed from `repositories/The-Running-Dev/` again. Publish it with `new-repository.ts --path`.
 
 ## Errors
 
@@ -111,7 +111,9 @@ A refusal prints one line on stderr and exits with code 1. Common ones:
 | Message | Cause |
 | --- | --- |
 | `<path> already exists. Choose another --path, or publish it with new-repository.ts --path.` | The project folder exists. |
-| `repositories/<name>.yaml already exists; <name> is already managed here.` | A definition with that name exists. |
+| `repositories/<owner>/<name>.yaml already exists; <name> is already managed here.` | A definition with that name exists under either owner. |
+| `AdoptionPending: adoptions not complete: <owner/name,…>; run adopt:apply first.` | An adoption is prepared but not applied. |
+| `RunLocked: …` | Another run holds `.adoption/run.lock`. |
 | `Set TF_VAR_state_passphrase (16+ characters) before running, or pass --local-only.` | The passphrase is missing or too short. |
 | `'tofu' was not found. Install OpenTofu: …` | OpenTofu is not on `PATH`. |
 | `'graphify' was not found. Install Graphify, or leave out --graphify-hook.` | `--graphify-hook` was given without Graphify on `PATH`. |

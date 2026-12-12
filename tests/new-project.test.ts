@@ -4,6 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { hostname } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, test } from 'node:test';
 import type { TestContext } from 'node:test';
@@ -13,7 +14,7 @@ import type { Language } from '../scripts/lib/project.ts';
 import { createProject, run } from '../scripts/new-project.ts';
 import type { ProjectOptions } from '../scripts/new-project.ts';
 import {
-  commandMock, createGitRepository, git, pathWithGraphify, pathWithTofu, testContext, testEnv, testRoot, tofuMock,
+  acceptedPlans, commandMock, createGitRepository, git, pathWithGraphify, pathWithTofu, testContext, testEnv, testRoot, tofuMock,
 } from './helpers.ts';
 
 const name = 'Example.Project';
@@ -36,7 +37,11 @@ function setup(t: TestContext, options: { env?: NodeJS.ProcessEnv; exitCodes?: R
   const { mock, runner } = tofuMock({ repositoryName: name, cloneUrl: options.cloneUrl });
   const { calls: commandCalls, runCommand } = commandMock(options.exitCodes);
   const ctx = testContext(root, { env: testEnv(options.env), run: runner, runCommand });
-  const create = (options: Partial<ProjectOptions> = {}) => createProject({ name, path: project, ...identity, ...options }, ctx);
+  // The guard is always on, so each plan is one it accepts unless a test sets its own.
+  const create = (options: Partial<ProjectOptions> = {}) => {
+    if (!mock.plans.length) mock.plans = acceptedPlans(name, { withPath: true, publish: !!options.publish });
+    return createProject({ name, path: project, ...identity, ...options }, ctx);
+  };
   return { root, project, mock, commandCalls, ctx, create };
 }
 
@@ -86,7 +91,7 @@ describe('createProject --local-only', () => {
   test('never touches the repositories folder', (t) => {
     const { create, root } = setup(t);
     create({ language: 'node', localOnly: true, skipValidation: true });
-    assert.deepEqual(readdirSync(join(root, 'repositories')), []);
+    assert.deepEqual(readdirSync(join(root, 'repositories', 'The-Running-Dev')), []);
   });
 
   test('defaults the path to a sibling of the repository named after the project', (t) => {
@@ -284,7 +289,7 @@ describe('createProject refuses before writing anything', () => {
 
   test('refuses a project that already has a repositories/<name>.yaml', (t) => {
     const { create, mock, project, root } = publishing(t);
-    writeFileSync(join(root, 'repositories', `${name}.yaml`), "description: 'x'\n");
+    writeFileSync(join(root, 'repositories', 'The-Running-Dev', `${name}.yaml`), "description: 'x'\n");
     assert.throws(() => create({ language: 'node', skipValidation: true }), /already managed here/);
     assert.ok(!existsSync(project));
     assert.deepEqual(mock.calls, []);
@@ -315,7 +320,7 @@ describe('createProject end to end, with GitHub stood in for', () => {
       requiredChecks: ['build / Result@15368'], skipValidation: true,
     });
 
-    assert.equal(read(join(root, 'repositories', `${name}.yaml`)), [
+    assert.equal(read(join(root, 'repositories', 'The-Running-Dev', `${name}.yaml`)), [
       "description: 'Does a thing'",
       'visibility: public',
       'topics:',
@@ -343,7 +348,7 @@ describe('createProject end to end, with GitHub stood in for', () => {
     create({ description: 'Does a thing' });
 
     assert.deepEqual(mock.commands(), ['init', 'plan', 'show', 'apply', 'output', 'plan', 'show', 'apply']);
-    assert.match(read(join(root, 'repositories', `${name}.yaml`)), /auto_init: false/);
+    assert.match(read(join(root, 'repositories', 'The-Running-Dev', `${name}.yaml`)), /auto_init: false/);
     assert.equal(git(remote, 'rev-parse', 'refs/heads/main'), git(project, 'rev-parse', 'HEAD'));
     assert.ok(!existsSync(join(project, 'package.json')));
   });
@@ -352,7 +357,7 @@ describe('createProject end to end, with GitHub stood in for', () => {
     const { create, ctx, root, project } = publishing(t);
     create({ language: 'csharp', skipValidation: true, publish: true });
 
-    assert.match(read(join(root, 'repositories', `${name}.yaml`)), /^publish: true$/m);
+    assert.match(read(join(root, 'repositories', 'The-Running-Dev', `${name}.yaml`)), /^publish: true$/m);
     const workflow = read(join(project, '.github', 'workflows', 'dotnet.yml'));
     assert.match(workflow, /^ {6}nuget-source: nuget\.org$/m);
     assert.match(workflow, /^ {6}environment: release$/m);
@@ -364,8 +369,51 @@ describe('createProject end to end, with GitHub stood in for', () => {
   test('without --publish prints no nuget.org policy', (t) => {
     const { create, ctx, root } = publishing(t);
     create({ language: 'csharp', skipValidation: true });
-    assert.doesNotMatch(read(join(root, 'repositories', `${name}.yaml`)), /publish/);
+    assert.doesNotMatch(read(join(root, 'repositories', 'The-Running-Dev', `${name}.yaml`)), /publish/);
     assert.doesNotMatch((ctx.log as unknown as { text(): string }).text(), /nuget\.org/);
+  });
+
+  test('refuses with AdoptionPending while a record is not complete, before scaffolding or any plan (S2.10)', (t) => {
+    const { create, mock, root, project } = publishing(t);
+    const record = {
+      owner: 'AbsoluteZeroDev', name: 'SubZeroDev.Infra', id: 1, main_ruleset_id: null, previous_ruleset_ids: [],
+      checks: [], pins: {}, reductions: [], initialise_main: false,
+    };
+    writeFileSync(join(root, 'config', 'adoptions.json'), JSON.stringify({ preexisting: [], adoptions: [record] }));
+    assert.throws(() => create({ language: 'node', skipValidation: true }),
+      { message: 'AdoptionPending: adoptions not complete: AbsoluteZeroDev/SubZeroDev.Infra; run adopt:apply first.' });
+    assert.deepEqual(mock.calls, []);
+    assert.ok(!existsSync(project));
+    assert.ok(!existsSync(join(root, '.adoption', 'run.lock')));
+  });
+
+  test('with only complete records plans through the guard (S2.10)', (t) => {
+    const { create, mock, root } = publishing(t);
+    const record = {
+      owner: 'AbsoluteZeroDev', name: 'SubZeroDev.Infra', id: 1, main_ruleset_id: null, previous_ruleset_ids: [],
+      checks: [], pins: {}, reductions: [], initialise_main: false,
+    };
+    writeFileSync(join(root, 'config', 'adoptions.json'), JSON.stringify({ preexisting: [], adoptions: [record] }));
+    mkdirSync(join(root, '.adoption', 'progress', 'AbsoluteZeroDev'), { recursive: true });
+    writeFileSync(join(root, '.adoption', 'progress', 'AbsoluteZeroDev', 'SubZeroDev.Infra.json'),
+      JSON.stringify({ phase: 'complete', at: '2026-12-12T00:00:00Z', state_serial: 1 }));
+    mock.plans = [[...acceptedPlans(name, { withPath: true })[0], {
+      address: 'module.organization_repository["SubZeroDev.Infra"].github_repository.this', mode: 'managed',
+      change: { actions: ['update'], before: {}, after: {} },
+    }]];
+    assert.throws(() => create({ language: 'node', skipValidation: true, planOnly: true }),
+      /Target-scoped Create plan refuses change at module\.organization_repository\["SubZeroDev\.Infra"\]/);
+    assert.deepEqual(mock.commands(), ['init', 'plan', 'show']);
+  });
+
+  test('exits RunLocked while another run holds .adoption/run.lock, before scaffolding', (t) => {
+    const { create, mock, root, project } = publishing(t);
+    writeFileSync(join(root, '.adoption', 'run.lock'), JSON.stringify({
+      pid: process.pid, host: hostname(), command: 'adopt:apply', started_at: '2026-12-12T00:00:00Z', token: 'other',
+    }));
+    assert.throws(() => create({ language: 'node', skipValidation: true }), /RunLocked: adopt:apply \(pid \d+\) holds/);
+    assert.deepEqual(mock.calls, []);
+    assert.ok(!existsSync(project));
   });
 
   test('with --plan-only scaffolds and commits, applies nothing, and removes the definition', (t) => {
@@ -373,7 +421,7 @@ describe('createProject end to end, with GitHub stood in for', () => {
     create({ language: 'node', skipValidation: true, planOnly: true });
 
     assert.deepEqual(mock.commands(), ['init', 'plan', 'show']);
-    assert.ok(!existsSync(join(root, 'repositories', `${name}.yaml`)));
+    assert.ok(!existsSync(join(root, 'repositories', 'The-Running-Dev', `${name}.yaml`)));
     assert.equal(lines(git(project, 'rev-list', '--all')).length, 1);
     assert.equal(git(project, 'remote'), '');
     assert.equal(git(remote, 'for-each-ref', 'refs/heads'), '');
