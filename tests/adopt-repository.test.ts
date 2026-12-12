@@ -18,8 +18,8 @@ import { readAdoptions } from '../scripts/lib/owners.ts';
 import type { AdoptionRecord } from '../scripts/lib/owners.ts';
 import { emptyProtection, parseReduction } from '../scripts/lib/protection.ts';
 import {
-  adoptionEnv, classicFor, createWorld, emptyRepository, engineChecks, engineRepository, host, mainRuleset, owner, readJsonFile,
-  repositoryAddress, rulesetAddress, writeJson,
+  adoptionEnv, classicFor, createWorld, emptyRepository, engineChecks, engineRepository, host, mainRuleset, organization, owner,
+  readJsonFile, repositoryAddress, rulesetAddress, writeJson,
 } from './adoption-fakes.ts';
 import type { FakeRuleset, World } from './adoption-fakes.ts';
 
@@ -369,6 +369,61 @@ describe('adopt:apply', () => {
     assert.deepEqual(world.github.rulesets.get('Example.Empty')!.map((ruleset) => ruleset.id), [900]);
   });
 
+  // A transferred private repository such as SubZeroDev.Presentation: no branches, and its
+  // main ref answers 409 "Git Repository is empty".
+  describe('a branchless repository under the organization (S3.15)', () => {
+    const empty = 'Example.OrgEmpty';
+    const orgEmpty = (t: TestContext) => {
+      const world = createWorld(t, [[emptyRepository({ id: 1482139086, name: empty, private: true, owner: organization }), []]]);
+      const [prepared] = prepareAdoption({ owner: organization, names: [empty] }, world.ctx, world.machine);
+      return { world, prepared };
+    };
+    const contents = `repos/${organization}/${empty}/contents/README.md`;
+
+    test('classifies it Branchless and creates README.md before any plan, with no ruleset before it', (t) => {
+      const { world, prepared } = orgEmpty(t);
+      assert.equal(prepared.initialiseMain, true);
+      assert.equal(world.github.called('GET', `repos/${organization}/${empty}/git/ref/heads/main`) > 0, true);
+      const planned = world.tofu.commands().filter((command) => command === 'plan').length;
+      const plans = () => world.tofu.commands().filter((command) => command === 'plan').length - planned;
+      let plansAtCreate = -1;
+      let rulesetsAtCreate = -1;
+      world.github.before = (method, path) => {
+        if (method === 'PUT' && path === contents) {
+          plansAtCreate = plans();
+          rulesetsAtCreate = world.github.rulesets.get(empty)?.length ?? 0;
+        }
+      };
+      const [report] = apply(world);
+      assert.equal(report.result, 'Adopted');
+      assert.equal(report.initialised, 'Initialised');
+      assert.equal(plansAtCreate, 0);
+      assert.equal(rulesetsAtCreate, 0);
+      assert.equal(world.github.called('PUT', contents), 1);
+      assert.ok(world.tofu.state.has(rulesetAddress(empty, organization)));
+    });
+
+    test('a second apply reads HasMain and writes no contents', (t) => {
+      const { world } = orgEmpty(t);
+      apply(world);
+      writeJson(progressPath(world.root, organization, empty), { phase: 'prepared', at: '' });
+      world.github.calls = [];
+      apply(world);
+      assert.equal(world.github.called('PUT', contents), 0);
+    });
+
+    test('a main another writer created first stops it with BaselineChanged, no write and no plan', (t) => {
+      const { world } = orgEmpty(t);
+      Object.assign(world.github.repositories.get(empty)!, { main: true, branches: ['main'] });
+      const tofuCalls = world.tofu.calls.length;
+      const [report] = apply(world);
+      assert.equal(report.result, 'BaselineChanged');
+      assert.deepEqual(report.changed, ['branch_facts']);
+      assert.deepEqual(writes(world), []);
+      assert.equal(world.tofu.calls.length, tofuCalls);
+    });
+  });
+
   test('a stopped apply finishes from applying, in_state and verified (S1.25)', (t) => {
     const world = createWorld(t);
     prepare(world);
@@ -633,6 +688,7 @@ describe('snapshots and protection', () => {
     };
     assert.deepEqual(snapshotChanges(before, now, base, true), []);
     assert.deepEqual(snapshotChanges(before, now, { ...base, initialise_main: false }, true), ['branch_facts']);
+    assert.ok(snapshotChanges(before, now, base, false).includes('branch_facts'));
   });
 
   test('protectionFor lowers what a reduction names', () => {

@@ -9,7 +9,9 @@ export type AdoptionCode =
   | 'Managed' | 'DefaultBranchNotMain' | 'ChecksConflict' | 'ReductionNotApproved'
   | 'DefinitionDiffers' | 'TooManyPending' | 'AdoptionPending' | 'NotOnMain' | 'IdentityMismatch'
   | 'BaselineChanged' | 'InitFailed' | 'PlanRefused' | 'PlanStale' | 'ApplyFailed'
-  | 'VerifyFailed' | 'ConfirmationRequired' | 'StateLocked' | 'InvalidOption';
+  | 'VerifyFailed' | 'ConfirmationRequired' | 'StateLocked' | 'InvalidOption'
+  | 'NotListed' | 'NotApproved' | 'TargetNameTaken' | 'VacancyUnproven' | 'TransferRisk'
+  | 'TransferRefused' | 'TransferTimeout' | 'TransferLoss';
 
 export class AdoptionError extends Error {
   readonly code: AdoptionCode;

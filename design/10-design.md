@@ -378,15 +378,19 @@ The operator commits the YAML and `config/adoptions.json` and opens a pull reque
    - compare their stable fields with the snapshot. On any difference, report
      `BaselineChanged` with the changed fields, skip that repository and continue (pass-2
      F3). The fix is `adopt:prepare --refresh` and a new pull request.
-3. For a selected record with `initialise_main` that is still branchless, create
-   `README.md` on `main` through the contents API (pass-2 F4).
+3. Write progress `applying` for the record. Then, for a record with `initialise_main`
+   that is still branchless, create `README.md` on `main` through the contents API
+   (pass-2 F4).
+   - A `main` that appears before progress reaches `applying` was made by another writer:
+     step 2 reports it as a `branch_facts` change (`BaselineChanged`). Only from
+     `applying` on is a new `main` the run's own first commit (S3.15).
    - The create is create-only: it sends no `sha`, so it cannot overwrite.
    - If `main` exists by the time it runs (another writer pushed first), stop that
      repository with `BaselineChanged` and require a refresh.
    - A record whose `main` already exists is not written to again (`AlreadyHasBranch`).
    - No ruleset can exist yet: plain plans do not see this repository (gating above), and
      step 2 refused one that had a ruleset not in the snapshot.
-4. Write progress `applying` for the selected records. Plan to a file with
+4. Plan to a file with
    `-var adopt=[selected]`. The adoption guard allows only the following:
    - the selected records' imports, each importing the repository id the record holds,
      read from the plan's imported values;

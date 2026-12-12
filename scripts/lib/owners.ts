@@ -48,7 +48,9 @@ export function writeFileAtomic(path: string, text: string): void {
 
 const transientRenameErrors = new Set(['EPERM', 'EACCES', 'EBUSY']);
 
-function pause(ms: number): void {
+// A real wait; tests pass their own.
+/* node:coverage ignore next 3 */
+export function pause(ms: number): void {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
 

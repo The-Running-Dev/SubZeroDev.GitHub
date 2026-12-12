@@ -1,0 +1,32 @@
+{
+  "transfers": [
+    {
+      "name": "SubZeroDev.FileManager",
+      "source_id": 1437093359,
+      "from": "The-Running-Dev",
+      "to": "AbsoluteZeroDev",
+      "accept": []
+    },
+    {
+      "name": "SubZeroDev.Settings",
+      "source_id": 1489937543,
+      "from": "The-Running-Dev",
+      "to": "AbsoluteZeroDev",
+      "accept": []
+    },
+    {
+      "name": "SubZeroDev.Notes",
+      "source_id": 1433633979,
+      "from": "The-Running-Dev",
+      "to": "AbsoluteZeroDev",
+      "accept": []
+    },
+    {
+      "name": "SubZeroDev.Presentation",
+      "source_id": 1482139086,
+      "from": "The-Running-Dev",
+      "to": "AbsoluteZeroDev",
+      "accept": []
+    }
+  ]
+}

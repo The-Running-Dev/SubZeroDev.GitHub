@@ -127,7 +127,7 @@ function atLeast(progress: Progress | null, phase: Phase): boolean {
 }
 
 // A run stopped inside writeFileAtomic leaves <file>.adopt-tmp; the next run deletes it.
-function removeLeftovers(root: string, log: Context['log']): void {
+export function removeLeftovers(root: string, log: Context['log']): void {
   const walk = (dir: string): void => {
     if (!existsSync(dir)) return;
     for (const file of readdirSync(dir)) {
@@ -167,9 +167,9 @@ function stable(value: unknown): string {
 // The fields of two snapshots that differ. Before anything was applied every field counts;
 // once an apply started, only what tofu does not change: the branch, the default branch,
 // classic protection and the rulesets other than Main. A branch adopt:apply created itself
-// is not a change.
+// is not a change; before an apply started, any new branch was made by someone else.
 export function snapshotChanges(before: Snapshot, now: Snapshot, record: AdoptionRecord, applied: boolean): string[] {
-  const initialised = record.initialise_main && before.branch_facts.kind === 'Branchless' && now.branch_facts.kind === 'HasMain';
+  const initialised = applied && record.initialise_main && before.branch_facts.kind === 'Branchless' && now.branch_facts.kind === 'HasMain';
   const fields: Array<[string, unknown, unknown]> = [
     ['branch_facts', initialised ? null : before.branch_facts, initialised ? null : now.branch_facts],
     ['default_branch', before.repository.default_branch_name, now.repository.default_branch_name],
@@ -245,9 +245,9 @@ function assertNotExcludedById(exclusions: ReadonlyMap<string, Exclusion>, repos
   if (entry) fail('Excluded', `${repository.full_name} is ${entry.name} (id ${entry.id}), which config/adoption-exclusions.json excludes.`);
 }
 
-type Tofu = (args: string[], adopt: readonly string[], options?: ProcessOptions) => { code: number; stdout: string; stderr: string };
+export type Tofu = (args: string[], adopt: readonly string[], options?: ProcessOptions) => { code: number; stdout: string; stderr: string };
 
-function tofuRunner(ctx: Context, token: string): Tofu {
+export function tofuRunner(ctx: Context, token: string): Tofu {
   return (args, adopt, options = {}) => {
     // var.adopt goes in the environment, so no shell or Windows quoting touches the list.
     const env = { ...childEnvironment(ctx.env), GITHUB_TOKEN: token, TF_VAR_adopt: JSON.stringify(adopt) };
@@ -262,7 +262,7 @@ function checked(result: { code: number; stdout: string; stderr: string }, what:
   return result.stdout;
 }
 
-function stateAddresses(tofu: Tofu): Set<string> {
+export function stateAddresses(tofu: Tofu): Set<string> {
   return new Set(checked(tofu(['state', 'list'], []), 'state list', 'StateLocked').split(/\r?\n/).map((line) => line.trim()).filter(Boolean));
 }
 
@@ -503,8 +503,9 @@ function applyOne(ctx: Context, record: AdoptionRecord, session: Session, tofu: 
   // Steps 3 and 4: the first commit, then the import.
   let initialised: InitResult | 'NotNeeded' = 'NotNeeded';
   if (!atLeast(progress, 'in_state')) {
-    if (record.initialise_main && now.branch_facts.kind === 'Branchless') initialised = initialiseMain(ctx, owner, name);
+    // applying before the first commit, so a later run knows that main is its own.
     writeProgress(ctx, owner, name, 'applying');
+    if (record.initialise_main && now.branch_facts.kind === 'Branchless') initialised = initialiseMain(ctx, owner, name);
     try {
       planAdoption(ctx, tofu, [record], before, true);
     } catch (error) {
@@ -612,8 +613,8 @@ export function parsePin(text: string): [string, number | null] {
   return [text.slice(0, at), value === 'any' ? null : Number(value)];
 }
 
-/* node:coverage ignore next 6 */
-function promptLine(prompt: string): string {
+/* node:coverage ignore next 7 */
+export function promptLine(prompt: string): string {
   process.stdout.write(prompt);
   const byte = Buffer.alloc(1);
   let line = '';
