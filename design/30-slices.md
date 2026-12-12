@@ -73,19 +73,29 @@ Acceptance:
   - S1.3 The YAML's `required_checks` is exactly `docs / Build` and `engine / Result`, each
     with `integration_id: 15368`. Its `description`, `visibility` and `topics` equal
     GitHub's values before the run.
+
+    Observed 2026-12-12: true; the prepare is pull request #79.
   - S1.4 After `adopt:apply`, three reads hold:
     - `verifyMainRules` returns `Verified`;
     - `GET /repos/The-Running-Dev/SubZeroDev.GameEngine/branches/main/protection` returns
       404 "Branch not protected";
     - `GET .../rules/branches/main` lists the `Main` ruleset's id with the same two checks.
+
+    Observed 2026-12-12: `Verified`; the protection read returns 404 "Branch not
+    protected"; the rules for `main` are ruleset 19779713's `deletion`, `non_fast_forward`,
+    `pull_request` and `required_status_checks` with the two checks.
   - S1.6 Unit tests with a fake runner:
     - a plan containing a `delete` is refused with `PlanRefused`, and no apply is invoked;
     - so is a plan containing a replace;
     - so is a plan with any change at an address outside the selected records;
     - a `Mismatch` from `verifyMainRules` leaves `removeClassicProtection` uncalled.
   - S1.8 After the run, `tofu plan` from `main` reports no changes.
+
+    Observed 2026-12-12: "No changes", exit code 0 with `-detailed-exitcode`.
   - S1.9 U4 is decided from S1.11's real plan, and the decision is recorded in
     `design/90-decisions.md`.
+
+    Observed 2026-12-12: D18.
   - S1.11 `adopt:prepare -- --owner The-Running-Dev --name SubZeroDev.GameEngine` on a
     branch:
     - writes the snapshot under `.adoption/`, the YAML, and the adoption record with the
@@ -94,12 +104,20 @@ Acceptance:
       passes `assertAdoptionPlan`;
     - leaves `tofu state list` and GitHub unchanged;
     - leaves classic protection in place.
+
+    Observed 2026-12-12: `Plan: 2 to import, 0 to add, 1 to change, 0 to destroy.`; the
+    change is `allow_merge_commit` false → true (D18); the state held no GameEngine address
+    until apply.
   - S1.13 Apply from a branch and after a stop:
     - `adopt:apply` on the branch exits `NotOnMain`;
     - after the pull request merges, it runs from `origin/main`;
     - in a unit test, an apply stopped after the tofu apply and before classic removal is
       completed by a second `adopt:apply` (verify and removal);
     - a third `adopt:apply` reports `AlreadyAdopted`.
+
+    Observed 2026-12-12: the apply from `origin/main` imported both resources, verified
+    and removed classic protection; the next run reported "already adopted". On a branch
+    one commit ahead of `origin/main`, `adopt:apply` exits `NotOnMain`.
   - S1.15 Unit tests for `unionChecks`:
     - classic `app_id` null and `-1` become unpinned;
     - `[a@1, b@1]` ∪ `[b@1, c]` is `[a@1, b@1, c]`;
@@ -125,6 +143,8 @@ Acceptance:
     Observed 2026-12-12:
     - classic protection has strict true;
     - the `Main` ruleset has strict true and allows only squash and rebase.
+
+    After apply, the live `Main` ruleset has strict true and allows only squash and rebase.
   - S1.22 Unit tests for `assertAdoptionPlan`:
     - an import whose imported id differs from the record's id → `PlanRefused`;
     - a planned `Main` ruleset weaker than the snapshot's effective protection →
