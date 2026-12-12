@@ -1,0 +1,344 @@
+# Decision log
+
+Append-only. Newest at the top. The rejected alternatives are the point — without them, every future session relitigates the same choice.
+
+Once the entries pass 64 KiB, `node tools/decisions.ts --rotate` moves the oldest word for word into `design/decisions/` and lists every entry in an `## Index` here; `--show "<words>"` prints an archived one.
+
+## 2026-12-12 — D15 Approach confirmed: adopt in place through `main`, one state, two static owners
+
+Status: decided by the owner. This confirms D1 as revised by D2 and D7.
+
+Context: the approach was the last unconfirmed `/design` gate, left open so the plan could
+be red-teamed first.
+
+Chosen: the approach in `design/10-design.md`.
+- **State and owners:** one state, with a static provider configuration and module call
+  per owner.
+- **Adoption:** `adopt:prepare` on a branch, a pull request, then `adopt:apply` from
+  `origin/main` on the state host, with `import` blocks scoped by `var.adopt`.
+- **Classic protection:** removed only after verification and a re-read.
+- **Transfers:** the 4 private repositories go first, through the durable transfer phases.
+
+Rejected: the alternatives in the design's table and in D1, including one state per owner,
+organization rulesets, a provider `for_each` and `tofu import` from a branch.
+
+## 2026-12-12 — D14 Premises 2 and 6 confirmed
+
+Status: decided by the owner.
+
+Context: two design premises were still unconfirmed after the pass-2 decisions.
+
+Chosen: both confirmed.
+- **Premise 2:** adoption replaces only the `Main` ruleset and classic protection on
+  `main`. Other rulesets that apply to `main`, named otherwise or organization-level, stay
+  in place, keep enforcing, and are listed as *retained*. Tag rulesets and rulesets on
+  other branches are untouched.
+- **Premise 6:** this plan covers two owners, The-Running-Dev and AbsoluteZeroDev, named
+  statically. A third owner would be a config change, not something the design generalises
+  for.
+
+With D3 and D11–D13, every premise in `design/10-design.md` is settled.
+
+Rejected:
+- **Replacing every ruleset that applies to `main`:** it would delete rulesets the standard
+  does not define.
+- **Generalising to any number of owners now:** a dynamic provider `for_each` moves every
+  address (see D1).
+
+## 2026-12-12 — D13 One state host; recovery by explicit takeover
+
+Status: decided by the owner (D10, pass-2 F15).
+
+Context: D10 proposed who operates the state, including after a workstation is lost.
+
+Chosen: D10 as written.
+- **Writer:** only the host named in `.adoption/host.json`, and only from its primary
+  checkout, runs a state-changing command or the converge check.
+- **Recovery:** `adopt:takeover --from <host>` moves the state host. It needs the operator
+  at a terminal typing the old host name, and it refuses while a Dropbox conflicted copy
+  exists.
+- **Locks:** a lock from another host is never replaced automatically.
+- **Design and contract:** premise 4, I11 and the design's Open question 8 are settled.
+  S1.27 is the acceptance.
+
+Rejected: any host may write, which splits the state through Dropbox; a remote backend
+with locking, which reverses #73.
+
+## 2026-12-12 — D12 Merge approves an adoption; a transfer also needs the operator at a terminal
+
+Status: decided by the owner (D9, pass-2 F17).
+
+Context: D9 proposed what counts as approval, since a merge with 0 reviews proves only that
+a change went through `main`.
+
+Chosen: D9 as written.
+- **Adoption records and listed reductions:** merging the pull request approves them.
+- **A transfer needs three things:**
+  - the merged entry on `origin/main`;
+  - a matching `source_id`;
+  - the operator at an interactive terminal typing that source id.
+
+  An agent run without a terminal stops with `ConfirmationRequired`.
+- **Design and contract:** premise 5, I4 and the design's Open question 7 are settled.
+  S3.17 is the acceptance.
+
+Rejected: a required approving review, which the owner's own account cannot give; merge
+alone for transfers.
+
+## 2026-12-12 — D11 Adoption keeps stricter existing protection
+
+Status: decided by the owner (D8, pass-2 F2).
+
+Context: D8 proposed treating the standard as a floor in place of the brief's "pure
+standard".
+
+Chosen: D8 as written.
+- **Brief:** `design/00-brief.md` is amended in the Problem, Non-goals and Definition of
+  done sections.
+- **Design and contract:** premise 3, I1 and the design's Open question 6 are settled.
+- **Reductions:** the adoption record lists each reduction, and merging the adoption pull
+  request approves it. Settings with no ruleset equivalent, such as `enforce_admins`, are
+  listed as reductions.
+
+Rejected: the pure standard, which loses strict checks on 6 repositories and widens merge
+methods on 11.
+
+## 2026-12-12 — D10 One state host; recovery by explicit takeover (proposed)
+
+Status: proposed. The owner has to decide who operates the state after a workstation is lost
+(pass-2 F15).
+
+Context: the state, the run lock and `.adoption/` sync through Dropbox. Two problems
+follow:
+- a lock is only valid on the host that wrote it, and a linked worktree has its own
+  `.adoption/`;
+- a synced copy of a lock from another host can never be proven stale, and two hosts
+  writing the same state create Dropbox conflicted copies.
+
+Chosen: one state host, named in `.adoption/host.json`, and only its primary checkout runs a
+state-changing command or the check. Other hosts and worktrees exit `WrongHost` or
+`NotPrimaryCheckout`.
+
+If the host is lost, `adopt:takeover --from <host>` on the new host does the following:
+- it needs a terminal;
+- the operator types the old host name;
+- it refuses while a Dropbox conflicted copy of the state or `.adoption/` exists;
+- it quarantines the old lock and host file;
+- it rewrites the host file.
+
+Rejected:
+- **Automatic replacement of a lock from another host:** a live run elsewhere is
+  indistinguishable from a dead one, and the result is two writers.
+- **A remote state backend with locking:** it moves the state off the encrypted local file
+  that #73 just adopted, which is a separate change.
+- **Allowing any checkout:** linked worktrees keep separate `.adoption/` folders, so a
+  second run sees no lock.
+
+## 2026-12-12 — D9 Merge approves an adoption; a transfer also needs the operator at a terminal (proposed)
+
+Status: proposed. The owner has to decide the approval model (pass-2 F17).
+
+Context: "on `origin/main`" means merged, not reviewed. The owner merges their own pull
+requests with 0 approvals (all review counts observed 0), and agents can merge through the
+kit. A transfer is the one step that cannot be undone by the tool.
+
+Chosen:
+- **Adoption records:** merging the pull request is the approval. The plan guard, the
+  identity checks and `verifyMainRules` bound what an apply can do.
+- **A transfer entry needs three things:**
+  - the merged entry on `origin/main`;
+  - a matching `source_id`;
+  - a confirmation at an interactive terminal, where the operator types the repository's
+    source id.
+
+  Without a terminal (an agent run), the transfer exits `ConfirmationRequired`.
+
+Rejected:
+- **Requiring an approving review on GitHub:** a single owner cannot approve their own pull
+  request, so this would need a second account or a bypass, and the bypass is the weaker
+  control.
+- **Merge alone for transfers:** an agent could merge the list and transfer in one run.
+- **A signed tag per transfer:** heavier than the threat, for 4 transfers.
+
+## 2026-12-12 — D8 The standard is a floor: adoption keeps stricter existing protection (proposed)
+
+Status: proposed. The owner has to decide this, and it amends the brief (pass-2 F2, brief
+conflict). The brief says "pure standard" for every adopted repository.
+
+Context: the protection survey on 2026-12-12 found settings stricter than the standard:
+- strict checks: classic protection on GameEngine, Journal, Platform, PluginContract and
+  Plugins.GitHub, and rulesets on GameEngine and PSGenerator;
+- `enforce_admins` on 3 repositories;
+- 11 `Main` rulesets that allow only squash and rebase.
+
+Applying the pure standard would silently weaken each of these. I1 promised that protection
+never weakens, so the two conflicted.
+
+Chosen:
+- Effective protection after adoption is at least what it was before. Effective protection
+  is the union of classic protection and every ruleset that applies to `main`.
+- Stricter values are kept in the YAML's `protection` block: `strict_required_checks`,
+  `required_approving_review_count` and `allowed_merge_methods`.
+- A weakening is allowed only when the record lists it in `reductions`. The owner approves
+  it by merging the adoption pull request. Without that, `ReductionNotApproved`.
+- A pin that broadens a check, from app-pinned to unpinned, is a weakening.
+- The standard applies only where nothing stricter existed.
+
+Proposed brief amendment: replace "pure standard" with "the standard as a floor; stricter
+existing protection is kept unless the owner lists a reduction". This is not edited in
+`design/00-brief.md` until the owner decides.
+
+Rejected:
+- **Pure standard (the brief as written):** it loses strict checks on 6 repositories and
+  widens merge methods on 11, with no record of either.
+- **Freezing each repository's existing protection with no standard:** it defeats the point
+  of one standard.
+
+Residual: classic settings with no ruleset equivalent cannot be kept after classic
+protection is removed. `enforce_admins` is the example; its ruleset equivalent is "no
+bypass actors". The record lists each such setting as a reduction.
+
+## 2026-12-12 — D7 Design revised for red-team pass 2026-12-12
+
+Status: proposed, pending D8–D10 and confirmation of premises 2, 3 and 6.
+
+Context: `design/redteam/2026-12-12-10-design.md` ruled pass-2 F1 and F3–F17 defects, and
+F2 a brief conflict.
+
+Chosen:
+- **Provider environment:** every command refuses provider-overriding environment
+  variables, and children run with a scrubbed environment. A canary data source checks the
+  owner, using a repository that has no redirect under the other owner (F1).
+- **Protection:** compared as effective protection (D8). The baseline is re-read before
+  apply and before classic removal, and `BaselineChanged` stops the run (F2, F3).
+- **Branch facts:** branch facts kept separate from the default-branch name. A branchless
+  repository gets a create-only first commit before any ruleset (F4).
+- **Transfers:** durable transfer phases, with losses accepted only through the merged
+  list. Each entry holds its source id. Vacancy is proven by a complete listing and a count
+  cross-check (F5, F6, F12).
+- **Imports:** they exist only under `-var adopt=[...]`, and progress files gate the pending
+  records, so plain plans never adopt (F7).
+- **Partition:** pre-existing, adopted and excluded are separate sets (F8).
+- **Exclusion baseline:** field-level, and `unavailable` where it is forbidden (F9).
+- **Rebind:** `adopt:rebind` handles a ruleset recreated with a new id (F10).
+- **Prepare:** idempotent with temp-plus-rename (F11).
+- **Output-only plans:** acceptance for a plan that only changes an output (F13).
+- **Check observation:** reports head, merge and test-merge commit kinds (F14).
+- **State host:** one host (D10) (F15).
+- **Verification:** one verify that prepare, apply and the check share (F16).
+- **Transfer approval:** the operator confirms at a terminal (D9) (F17).
+
+Rejected:
+- **Leaving GameEngine's strict setting to a later pass:** S1 would itself weaken the
+  pilot.
+- **Keying imports on the repository name:** redirects resolve a transferred name to
+  another owner.
+- **Trusting a 404 as vacancy:** a private repository is hidden from a token without
+  access.
+
+Evidence (read-only and disposable, 2026-12-12):
+- **Provider 6.13.0:** `GITHUB_OWNER` and `GITHUB_ORGANIZATION` override the configured
+  owner. A 404 data lookup plans silently.
+- **Canary:** SubZeroDev.Infra as canary passed wrongly through its redirect; PluginKit
+  failed correctly.
+- **Redirects:** 9 of 11 AbsoluteZeroDev names redirect from The-Running-Dev.
+- **Presentation:** branches `[]`, and its ref returns 409.
+- **FileManager:** 404 under AbsoluteZeroDev; the listing count is 11.
+- **Output-only plans:** exit 2 with 0 resource changes, then exit 0 after apply.
+- **GameEngine:** pull request head SHAs differ from their merge SHAs.
+
+Supersedes: D2's verification-by-checks-only and its trust of a 404 at the destination.
+Refines D4: prepare sets `initialise_main` from branch facts, not from the default-branch
+name. Apply re-reads the branch facts and writes create-only, and only while the repository
+is still branchless.
+
+## 2026-12-11 — D6 Required checks are kept and their producers observed
+
+Status: decided by the owner (red-team F12 ruling).
+Context: a check carried over from old protection may no longer be produced; the first
+design's "unseen on the last 20 `main` commits" signal looked at the wrong commits and
+ignored statuses and app identity.
+Chosen: keep every check; `observeChecks` reads check runs (with app id) and commit statuses
+on the head commits of the last 10 merged pull requests, and reports each check as
+observed, observed from another app, not observed, or no merged pull requests. Advisory.
+Rejected: removing the signal (the owner wants to know which gates may be dead); dropping
+unseen checks automatically (breaks the brief's "checks carried over").
+
+## 2026-12-11 — D5 Adoption working files live in a git-ignored `.adoption/`
+
+Status: decided by the owner (red-team F16 ruling).
+Context: snapshots are raw, unencrypted API responses for private repositories; this
+repository is public.
+Chosen: `.adoption/` at the checkout root, in `.gitignore`, backed up with the state by the
+folder's Dropbox sync; it also holds transfer snapshots and the run lock.
+Rejected: a folder outside the checkout (not backed up unless arranged); "next to the
+state" without a git-ignore (could be committed to a public repository).
+
+## 2026-12-11 — D4 SubZeroDev.Presentation gets an initial commit, then is adopted
+
+Status: decided by the owner (red-team F14 ruling; settles design Open question 3).
+Context: Presentation has no commits, so no `main` to protect; an active ruleset would
+block the first push.
+Chosen: its adoption record carries `initialise_main`; `adopt:apply` creates `README.md` on
+`main` through the contents API before the ruleset exists, then adopts it normally.
+Rejected: waiting for the owner's first push (S3 could not finish unattended); excluding it
+(changes the brief's definition of done).
+
+## 2026-12-11 — D3 Private repositories' names and details may be public
+
+Status: decided by the owner (red-team F8, brief conflict).
+Context: this repository is public; adopting the 14 private repositories commits their
+names, descriptions, homepages and topics, plus the transfer list and adoption records.
+Chosen: accept it; YAML copies those fields for private repositories as for public ones
+(confirms design Premise 1). Raw snapshots stay out of git (D5).
+Rejected: names only (applying the standard would blank the other fields on GitHub);
+making this repository private in AbsoluteZeroDev (a new transfer, URL and CI change).
+
+## 2026-12-11 — D2 Design revised for red-team pass 2026-12-11
+
+Status: proposed, pending owner confirmation of premises 2–6 and the approach.
+Context: `design/redteam/2026-12-11-10-design.md` ruled F1–F7 and F9–F17 defects.
+Chosen: adoption in two commands with a pull request between them (prepare writes snapshot,
+YAML and a committed adoption record without touching state; apply runs only from
+`origin/main`); `import` blocks generated from `config/adoptions.json`, applied from
+`main`; identity by GitHub repository id; verification through GitHub's rules for `main`;
+a run lock across every state-changing command and the check; transfers only from the
+list on `origin/main`, after a transfer snapshot and a refusal on unaccepted risk; a 404 on
+a repository is never "absent"; `GH_TOKEN` forced to `GITHUB_TOKEN`; a conflicting check pin
+refuses unless `--pin` resolves it; the output stays keyed by name; the converge check
+compares against the adoption records.
+Rejected: `tofu import` from a branch (D1's choice; it writes state for addresses `main` does
+not declare, so a plan from `main` would archive the repository — F2); importing on
+`--plan-only` (left state and files that blocked the real run — F1); an output keyed
+`<owner>/<name>` (breaks `new-repository` — F9).
+Supersedes: D1's rejection of `import` blocks.
+
+## 2026-12-11 — D1 Adopt in place, one state, two static owners (proposed)
+
+Status: proposed, pending owner confirmation after red-team.
+Context: about 46 existing SubZeroDev repositories across The-Running-Dev (user, Free) and
+AbsoluteZeroDev (organization, Team) must come under one standard; 4 private ones move to
+the organization first.
+Chosen: one state, one module call per owner with static provider aliases, a script that
+imports existing resources and applies under a scoped plan guard, classic protection removed
+by API only after the ruleset is verified.
+Rejected: one state per owner (cross-state moves for every transfer, duplicated CI, no gain
+at two owners); organization rulesets (unavailable to a user account, and per-repository
+checks still need repository rulesets); provider `for_each` (moves every address, fragile
+when an owner is removed); `import` blocks (an import id kept in YAML forever); deleting
+classic protection through a plan (would need a delete exception in the plan guard).
+
+## Open
+- **Owner decisions from pass 2:** none open. D8, D9 and D10 are decided (D11, D12, D13).
+- **Premises and approach:** all confirmed (D3, D11–D15).
+- **Design and contract:** the design's open questions, and contract Unresolved U2, U4 and
+  U6. U4 is decided at S1.9.
+- **Implementation-dependent:**
+  - pass-2 F10's import-by-id after a ruleset is recreated (S1.32, disposable repository);
+  - F3's residual race window, which is documented, not closed.
+- **Red-team pass 1** (`design/redteam/2026-12-11-10-design.md`): corrected (D2), with F8
+  settled (D3).
+- **Red-team pass 2** (`design/redteam/2026-12-12-10-design.md`): F1 and F3–F17 corrected in
+  the design (D7); F2 settled (D11).
+- **Live execution:** transfers, GitHub configuration changes and production applies need a
+  separate execution assignment.

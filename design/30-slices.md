@@ -1,0 +1,553 @@
+# Slices — SubZeroDev.GitHub: adopt the SubZeroDev repositories
+
+From `design/10-design.md` and `design/20-contract.md`, both revised after two red-team
+passes: `design/redteam/2026-12-11-10-design.md` and `design/redteam/2026-12-12-10-design.md`.
+All premises are confirmed (D14). D8, D9 and D10 are decided (D11, D12, D13).
+
+**Order.** The order proves the riskiest bet first, on one repository: that an existing
+repository can be imported through `main` and brought to the standard without a
+destructive plan and without weakening protection.
+
+**Ids.** These ids are gaps and are not reused:
+- removed in the pass-1 revision: S1.2, S1.5, S1.7, S1.10, S2.4, S3.3, S3.6, S4.5;
+- replaced in the pass-2 revision by new ids: S1.12, S1.14, S1.19, S1.20, S2.1, S2.2, S3.1,
+  S3.7, S3.8, S3.9, S3.10, S4.1, S6.3, S6.4.
+
+**Live work.** Every live step below needs a separate execution assignment: a transfer, a
+GitHub configuration change, a repository initialisation, or an apply against production
+state. "Fixture" means a fake runner or mocked-provider test, with no GitHub write.
+
+## Rollout order (pass 2)
+
+1. **S1 — first public adoption (GameEngine).** Before its live apply, the fixture
+   criteria for three groups pass:
+   - restart: S1.13, S1.25;
+   - stale snapshot: S1.30;
+   - keeping classic protection: S1.6, S1.22, S1.26, S1.31.
+2. **S2 — second owner.** Before any AbsoluteZeroDev import, two groups pass:
+   - provider resolution: S2.11, S2.12;
+   - output-only change: S2.8.
+3. **S3 — transfers.** Before the first live transfer request, S3.18 requires every
+   fixture case for these groups to pass:
+   - identity: S3.12;
+   - approval: S3.17;
+   - resume and loss accounting: S3.13, S3.16;
+   - branchless initialisation: S3.15.
+4. **S4 and S5** — the remaining adoptions under each owner, after S2 (S4 also after S1).
+5. **S6** — the converge check and docs.
+
+## S1 — Adopt one public repository end to end
+Status: todo
+Delivers: I can bring one existing public repository that has its own `Main` ruleset and
+classic protection under management with a prepare command, a reviewed pull request and an
+apply command, keeping its required checks and its stricter settings, and never leaving its
+`main` less protected.
+
+Touches:
+- `scripts/adopt-repository.ts`;
+- the libraries in `scripts/lib/`:
+  - `github.ts`;
+  - `owners.ts` (The-Running-Dev only);
+  - `run-lock.ts`, with state host and takeover;
+  - `protection.ts`;
+  - `plan-guard.ts` (`assertAdoptionPlan`, `verifyMainRules`);
+- the root config:
+  - `variables.tf` (`adopt`);
+  - `main.tf` (progress-gated maps, and `import` blocks for `var.adopt`);
+- `modules/repository`, which gains the `protection` inputs;
+- the config files:
+  - `config/adoptions.json`, with `preexisting`;
+  - `config/adoption-exclusions.json`;
+- `.gitignore` (`.adoption/`);
+- `repositories/SubZeroDev.GameEngine.yaml`;
+- `package.json`: `adopt:prepare`, `adopt:apply`, `adopt:rebind`, `adopt:takeover`;
+- tests.
+
+Depends on: none
+
+Acceptance:
+  - S1.1 `npm run adopt:prepare -- --owner The-Running-Dev --name SubZeroDev.AgentKit.ExecutionProof-20261109`
+    exits non-zero with `Excluded`, makes no GitHub write and no state change, and writes no
+    file.
+  - S1.3 The YAML's `required_checks` is exactly `docs / Build` and `engine / Result`, each
+    with `integration_id: 15368`. Its `description`, `visibility` and `topics` equal
+    GitHub's values before the run.
+  - S1.4 After `adopt:apply`, three reads hold:
+    - `verifyMainRules` returns `Verified`;
+    - `GET /repos/The-Running-Dev/SubZeroDev.GameEngine/branches/main/protection` returns
+      404 "Branch not protected";
+    - `GET .../rules/branches/main` lists the `Main` ruleset's id with the same two checks.
+  - S1.6 Unit tests with a fake runner:
+    - a plan containing a `delete` is refused with `PlanRefused`, and no apply is invoked;
+    - so is a plan containing a replace;
+    - so is a plan with any change at an address outside the selected records;
+    - a `Mismatch` from `verifyMainRules` leaves `removeClassicProtection` uncalled.
+  - S1.8 After the run, `tofu plan` from `main` reports no changes.
+  - S1.9 U4 is decided from S1.11's real plan, and the decision is recorded in
+    `design/90-decisions.md`.
+  - S1.11 `adopt:prepare -- --owner The-Running-Dev --name SubZeroDev.GameEngine` on a
+    branch:
+    - writes the snapshot under `.adoption/`, the YAML, and the adoption record with the
+      repository id and the `Main` ruleset id;
+    - prints a plan (`-var adopt=[SubZeroDev.GameEngine]`) that shows two imports and
+      passes `assertAdoptionPlan`;
+    - leaves `tofu state list` and GitHub unchanged;
+    - leaves classic protection in place.
+  - S1.13 Apply from a branch and after a stop:
+    - `adopt:apply` on the branch exits `NotOnMain`;
+    - after the pull request merges, it runs from `origin/main`;
+    - in a unit test, an apply stopped after the tofu apply and before classic removal is
+      completed by a second `adopt:apply` (verify and removal);
+    - a third `adopt:apply` reports `AlreadyAdopted`.
+  - S1.15 Unit tests for `unionChecks`:
+    - classic `app_id` null and `-1` become unpinned;
+    - `[a@1, b@1]` ∪ `[b@1, c]` is `[a@1, b@1, c]`;
+    - `b@1` ∪ `b` and `b@1` ∪ `b@2` throw `ChecksConflict`;
+    - with `--pin b=1`, both resolve to `b@1`, and the record keeps the resolution in
+      `pins`.
+  - S1.16 Unit test: a repository with no `Main` ruleset and no classic protection:
+    - prepares a record with `main_ruleset_id: null`;
+    - gets a plan that creates the ruleset;
+    - is reported adopted only after `Verified`.
+  - S1.17 Unit tests for access:
+    - `GITHUB_TOKEN` unset → `NoToken`;
+    - `GH_TOKEN` set to another value → `TokenMismatch`;
+    - a 404 on the repository → `NotFound`, never treated as absent;
+    - a 404 on protection without "Branch not protected" → `ApiFailed`;
+    - `admin: false` → `NoAdmin`.
+  - S1.18 A second `adopt:prepare` started while one holds the run lock exits `RunLocked`.
+    A lock left by a dead process on this host is replaced and logged.
+  - S1.21 *(D8)* GameEngine's YAML has `protection.strict_required_checks: true` and
+    `protection.allowed_merge_methods: [squash, rebase]`; its record has no `reductions`.
+    The live `Main` ruleset after apply has both values.
+
+    Observed 2026-12-12:
+    - classic protection has strict true;
+    - the `Main` ruleset has strict true and allows only squash and rebase.
+  - S1.22 Unit tests for `assertAdoptionPlan`:
+    - an import whose imported id differs from the record's id → `PlanRefused`;
+    - a planned `Main` ruleset weaker than the snapshot's effective protection →
+      `ReductionNotApproved`, unless the record lists that reduction.
+
+    Two weaker examples: strict true → false, and merge methods widened.
+  - S1.23 *(pass-2 F7, fixture with mocked providers)* With one pending record for a
+    branchless repository and one completed record:
+    - a plain `tofu plan`, with no `adopt` variable, plans no import, no ruleset and no
+      change for the pending record;
+    - the completed record plans no changes;
+    - with a progress file at `applying`, the plain plan fails and names the repository;
+    - only `-var adopt=[name]` plans the import.
+  - S1.24 *(pass-2 F11, replaces S1.12)* Re-running prepare:
+    - a second prepare reports `AlreadyPrepared`, and every file under `.adoption/`,
+      `repositories/` and `config/` keeps its content hash and modification time;
+    - a prepare stopped after the snapshot and YAML writes is completed by the next run
+      (`Completed`), which writes only the record;
+    - a surviving YAML edited by hand → `DefinitionDiffers` naming the file;
+    - a leftover temporary file is deleted.
+  - S1.25 *(restart)* Unit tests stop `adopt:apply` at each point and run it again; each
+    re-run completes the adoption and removes classic protection only after `Verified`:
+    - stopped at `applying`, after the apply failed partway → the re-run plans again;
+    - stopped at `in_state` → the re-run verifies;
+    - stopped at `verified` → the re-run re-reads and removes classic protection.
+  - S1.26 *(pass-2 F16, replaces S1.14)* Unit tests for `verifyMainRules`.
+
+    `Mismatch`, naming the reason, for each of:
+    - the `main` ref missing;
+    - the ruleset is `disabled` or `evaluate`;
+    - include is not `~DEFAULT_BRANCH`;
+    - a bypass actor;
+    - the ruleset id is absent from the rules for `main`;
+    - the checks or `protection` values differ;
+    - effective protection is weaker than before.
+
+    And one case that must agree everywhere: a managed `Main` A that equals the YAML, plus
+    an inherited ruleset B that is in the snapshot. Prepare, `verifyMainRules` and the
+    converge check all return the same result: `Verified`, with B listed as retained, and
+    no finding.
+  - S1.27 *(pass-2 F15, D10)* Unit tests for the state host:
+    - on a host other than `.adoption/host.json` → `WrongHost`;
+    - in a linked worktree → `NotPrimaryCheckout`;
+    - a lock synced in from another, unavailable host → `RunLocked` naming that host, and
+      the lock is never replaced automatically;
+    - `adopt:takeover --from <host>` with no terminal → `ConfirmationRequired`;
+    - takeover with a Dropbox conflicted copy present → `ConflictedCopy`;
+    - with the host name typed, takeover quarantines the old lock and host file, and the
+      next run proceeds.
+  - S1.28 *(pass-2 F9, replaces S1.19)* Before any other S1 step,
+    `config/adoption-exclusions.json` holds SubZeroDev.AgentKit.ExecutionProof-20261109
+    with its id and the field-level baseline:
+    - normalised settings;
+    - rulesets and rules for `main` recorded as `unavailable: PlanForbidden`;
+    - classic protection recorded as `unavailable:PlanForbidden`.
+
+    Also, `.adoption/` is in `.gitignore`, and `git status` shows no file under it.
+
+    Observed 2026-12-12: id 1451802994, private; the classic protection read returns 403
+    "Upgrade to GitHub Pro".
+  - S1.29 *(pass-2 F14, replaces S1.20)* The prepare report lists, per check, its
+    `observeChecks` result with the commit kinds (`head`, `merge`, `test_merge`) and the SHA
+    where it was seen. It also lists any ruleset other than `Main` that applies to `main`.
+
+    Fixture cases:
+    - a check reported only on head commits;
+    - a check reported only on a test-merge commit;
+    - a check reported as a legacy status;
+    - a pull request whose commits return 404 → `HistoryMissing`.
+
+    Observed 2026-12-12: GameEngine pull requests 775, 774 and 773 have head SHAs that
+    differ from their merge SHAs.
+  - S1.30 *(pass-2 F3, stale snapshot)* Unit tests.
+
+    Repository A is prepared and its pull request merged. Then each of the following
+    happens, and each stops `adopt:apply` with `BaselineChanged` naming the field, with no
+    plan, no apply and classic protection kept:
+    - check B is added to classic protection during review;
+    - the `Main` ruleset's enforcement is changed;
+    - the default branch is changed.
+
+    A change injected between verify and the pre-delete re-read also gives
+    `BaselineChanged` and keeps classic protection.
+
+    The residual race is tested too: a change injected after the pre-delete read is not
+    detected, as the design documents, and the post-delete read and report show what was
+    removed.
+  - S1.31 *(pass-2 F2, D8)* Unit tests for `compareProtection` and `keptStricter`:
+    - classic strict true + ruleset strict false → YAML strict true;
+    - a review count of 1 in classic protection → YAML count 1;
+    - a check pinned to 15368 in one source and unpinned in the other → `ChecksConflict`;
+    - resolving that check to unpinned with `--pin` is a weakening that needs a listed
+      reduction;
+    - an added bypass actor, admins no longer bound, and a widened merge-method set are
+      each reported as a weakening.
+  - S1.32 *(pass-2 F10, disposable repository; implementation-dependent)* In a disposable
+    repository under The-Running-Dev, three cases:
+    - deleting the managed `Main` ruleset leads the converge check to report
+      `BindingLost`, and `adopt:apply` creates a new one;
+    - recreating a `Main` ruleset with a new id, then `adopt:rebind`, records old → new in
+      `previous_ruleset_ids` and leaves `checks` unchanged; after merge, `adopt:apply`
+      imports the new id and verifies;
+    - a plain `tofu plan` never imports in any of these states.
+  - S1.33 *(pass-2 F1, first half)* Each of `GITHUB_OWNER`, `GITHUB_ORGANIZATION`,
+    `GITHUB_BASE_URL`, `GH_HOST`, `GH_ENTERPRISE_TOKEN` and `GITHUB_ENTERPRISE_TOKEN` makes
+    every adopt command exit `ProviderEnvironment` before any `tofu` or `gh` process
+    starts. The fake runner sees no call.
+Out of scope: the second owner, transfers, adopting more than one repository, any owner
+option for `new-repository`.
+
+## S2 — Manage repositories under AbsoluteZeroDev
+Status: todo
+Delivers: I can define and adopt repositories that belong to the AbsoluteZeroDev
+organization from the same configuration and state as my own, without disturbing the
+repositories already managed or the scripts that create new ones.
+
+Touches:
+- the root config:
+  - `providers.tf`;
+  - `variables.tf`;
+  - `main.tf`, with the canary data sources;
+  - `outputs.tf`, which adds `owner`;
+- `modules/repository` (`release_reviewer` required);
+- the repository files:
+  - `repositories/The-Running-Dev/`, which receives the existing files;
+  - `repositories/AbsoluteZeroDev/SubZeroDev.Infra.yaml`;
+- the scripts:
+  - `scripts/lib/owners.ts`;
+  - `scripts/new-repository.ts` and `scripts/new-project.ts`: YAML path, run lock, state
+    host, `AdoptionPending`, guard always on;
+  - `scripts/lib/plan-guard.ts`: addresses per owner;
+- `tests/*.tftest.hcl`;
+- tests.
+
+Depends on: S1
+
+Acceptance:
+  - S2.3 `adopt:prepare -- --owner AbsoluteZeroDev --name SubZeroDev.Infra`, its pull
+    request and `adopt:apply` import the repository and its `Main` ruleset, then apply and
+    verify. Its YAML has no `required_checks` key, and `tofu plan` afterwards reports no
+    changes.
+  - S2.5 `npm run typecheck`, `npm run lint`, `npm test` and `npm run test:tofu` pass.
+  - S2.6 The `repositories` output is still keyed by name, and each value has `owner`.
+    A unit test runs `new-repository` with a fake runner whose `tofu output` returns that
+    shape, and it pushes to the `http_clone_url` for the new name.
+  - S2.7 `new-repository --plan-only` for a new name writes
+    `repositories/The-Running-Dev/<name>.yaml`, and its target-scoped guard still passes.
+    It exits `RunLocked` while another run holds the lock.
+  - S2.8 *(pass-2 F13, replaces S2.1)* After the existing YAML files move and `owner` is
+    added to the output, with no AbsoluteZeroDev file yet:
+    - `tofu plan -detailed-exitcode` exits 2;
+    - `tofu show -json` of that plan has no `resource_changes` entry other than no-op or
+      read;
+    - its only output change is `repositories`, as an update, which adds `owner`;
+    - `tofu state list` is identical before and after (I8);
+    - after the apply, `tofu plan -detailed-exitcode` exits 0.
+
+    Observed 2026-12-12 in a disposable configuration:
+    - the plan with only the added output exits 2 and reports "Changes to Outputs";
+    - it has 0 non-no-op resource changes;
+    - its output change is `update`;
+    - after the apply, the plan exits 0.
+  - S2.9 *(replaces S2.2)* A `tofu test` run with mocked providers shows the following:
+    - a file in `repositories/AbsoluteZeroDev/` is planned at
+      `module.organization_repository["<name>"]` with the AbsoluteZeroDev provider;
+    - its adoption record is planned as imports at that address only when `var.adopt` names
+      it;
+    - the same name in both owner folders fails validation;
+    - a name in both `preexisting` and `adoptions` fails validation.
+  - S2.10 *(pass-2 F7, creation commands)* With a pending record, `new-repository` and
+    `new-project` exit `AdoptionPending` before any plan. With only completed records, they
+    plan their one repository through the target-scoped guard.
+  - S2.11 *(pass-2 F1, provider level, read-only against GitHub)* With provider 6.13.0, the
+    canary postcondition and a plan of the real root configuration:
+    - the plan fails before apply when the canary is wrong;
+    - the canaries in `main.tf` are repositories whose name returns 404 under the other
+      owner, and a test checks this.
+
+    Observed 2026-12-12 in a disposable configuration with an AbsoluteZeroDev canary,
+    SubZeroDev.PluginKit (id 1491387760, no redirect):
+
+    | Environment | Plan |
+    |---|---|
+    | clean | passes |
+    | `GITHUB_OWNER=The-Running-Dev` | fails: "got '<none>'" |
+    | `GITHUB_ORGANIZATION=The-Running-Dev` | fails: "got '<none>'" |
+
+    Observed with SubZeroDev.Infra as the canary instead: it passed even with
+    `GITHUB_OWNER` or `GITHUB_ORGANIZATION` set to The-Running-Dev. The name redirects
+    from The-Running-Dev to AbsoluteZeroDev, so it is unfit as a canary.
+
+    With The-Running-Dev's canary SubZeroDev.GitHub:
+    - `GITHUB_ORGANIZATION=AbsoluteZeroDev` → fails: "got '<none>'";
+    - SubZeroDev.Infra under owner The-Running-Dev → fails: got
+      'AbsoluteZeroDev/SubZeroDev.Infra'.
+  - S2.12 *(pass-2 F1, import identity)* Fixture: an AbsoluteZeroDev import whose plan's
+    imported `repo_id` differs from the record (the name resolved under another owner, or
+    through a redirect) → `PlanRefused` naming both ids. No apply runs.
+Out of scope: transfers, adopting other AbsoluteZeroDev repositories, an owner option for
+`new-repository` / `new-project`.
+
+## S3 — Move the private repositories to AbsoluteZeroDev and adopt them
+Status: todo
+Delivers: My four private repositories end up in the organization, where rulesets work on
+private repositories. A durable record shows where each move stands and anything it
+changed, and they are managed with the same standard as the rest.
+
+Touches:
+- `scripts/transfer-repository.ts`;
+- `scripts/lib/github.ts`:
+  - `requestTransfer`;
+  - `awaitArrival`;
+  - `proveVacant`;
+  - `readBranchFacts`;
+  - `initialiseMain`;
+  - the transfer reads;
+- `config/transfers.json`;
+- `repositories/AbsoluteZeroDev/` (4 files);
+- `config/adoptions.json`;
+- `package.json` (`transfer:prepare`, `transfer`);
+- tests.
+
+Depends on: S2
+
+Acceptance:
+  - S3.2 `npm run transfer -- --name SubZeroDev.Workspace` exits `NotListed`.
+    `--name SubZeroDev.GameEngine`, added to the list in a test fixture only, exits
+    `Managed`.
+  - S3.4 SubZeroDev.FileManager still has its 1 environment under AbsoluteZeroDev, with the
+    same secret and variable names.
+  - S3.5 Adoption under AbsoluteZeroDev imports, applies and verifies FileManager, Settings
+    and Notes. Each had no ruleset and no classic protection, and each now has an `active`
+    `Main` ruleset that `verifyMainRules` reports `Verified`.
+  - S3.11 *(pass-2 F6, replaces S3.1)* `transfer:prepare` writes `config/transfers.json`
+    with exactly SubZeroDev.FileManager, SubZeroDev.Settings, SubZeroDev.Notes and
+    SubZeroDev.Presentation. Each entry has:
+    - its `source_id` read from GitHub;
+    - The-Running-Dev as source and AbsoluteZeroDev as destination;
+    - its `accept` list.
+
+    The file is merged to `main` before any transfer runs.
+  - S3.12 *(pass-2 F6, F12, replaces S3.7)* Fixture cases:
+
+    | Case | Result |
+    |---|---|
+    | entry in the working copy only | `NotApproved` |
+    | a same-name repository with another id at the source (replacement) | `IdentityMismatch` |
+    | a repository of that name, with another id, under the destination | `TargetNameTaken` |
+    | 404 at the destination, but the listing is incomplete, the token is not an admin, or the count cross-check fails (hidden) | `VacancyUnproven` |
+    | 404, full listing without the name, counts equal (legitimately vacant) | proceeds to the snapshot |
+
+    No transfer request in any refused case.
+
+    Observed 2026-12-12: `repos/AbsoluteZeroDev/SubZeroDev.FileManager` returns 404; the
+    listing has 11 repositories, none of that name; `owned_private_repos` 9 +
+    `public_repos` 2 = 11.
+  - S3.13 *(pass-2 F5, replaces S3.8)* Two cases:
+    - Before each transfer request, `.adoption/transfers/<name>.json` holds `source_id`,
+      every category the design lists, and phase `snapshot`.
+    - A fixture with an outside collaborator and an empty `accept` exits `TransferRisk`
+      with no request and leaves phase `snapshot`. After the collaborator is removed, the
+      next run takes a fresh snapshot without that collaborator and proceeds.
+  - S3.14 *(replaces S3.9)* After the four transfers:
+    - each is readable under AbsoluteZeroDev with its `source_id` and
+      `visibility: private`;
+    - each phase file is `verified`;
+    - any difference the compare reported was restored, or added to the entry's
+      `accepted_losses` through a merged pull request, before the phase became `verified`.
+  - S3.15 *(pass-2 F4, replaces S3.10)* Fixture cases for the branchless path:
+    - **Classification:** metadata `default_branch: main`, branches `[]`, and ref 409 "Git
+      Repository is empty" → `Branchless`.
+    - **First apply:** it creates `README.md` with a create-only request before any plan,
+      and no ruleset exists before that commit.
+    - **Second apply:** it reads `HasMain` and makes no contents write.
+    - **Another writer first:** a `main` created by someone else between prepare and apply
+      → `BaselineChanged`, no write, no plan.
+    - **Plain plan:** it never touches the pending record (S1.23).
+
+    Observed 2026-12-12 for SubZeroDev.Presentation:
+    - id 1482139086;
+    - `default_branch` "main";
+    - `branches` `[]`;
+    - `git/ref/heads/main` returns 409 "Git Repository is empty.";
+    - `rules/branches/main` returns 403.
+  - S3.16 *(pass-2 F5, resume and loss)* Fixtures stop the transfer at three points and run
+    it again:
+    - after phase `requested`, before arrival → the re-run polls by id, does not send a
+      second request while GitHub shows one pending, then compares;
+    - after `arrived`, before the compare → the re-run compares;
+    - after `TransferLoss` (phase `loss`) → every re-run compares again and exits
+      `TransferLoss` until the entry's `accepted_losses` covers the differences or they are
+      restored.
+
+    No resume reports `AlreadyAtTarget` before phase `verified`.
+  - S3.17 *(pass-2 F17, D9)* Fixture cases:
+
+    | Case | Result |
+    |---|---|
+    | entry only edited locally | `NotApproved` |
+    | entry merged through a pull request with 0 approvals, run without a terminal (an agent) | `ConfirmationRequired` |
+    | entry merged through an explicitly approved pull request, run without a terminal | `ConfirmationRequired` |
+    | either merged case at a terminal where the operator types the source id | proceeds |
+    | a wrong id typed | `ConfirmationRequired` |
+  - S3.18 *(rollout gate)* No live transfer request is sent until two things are true:
+    - S3.2 and S3.11–S3.17 pass in fixtures;
+    - a separate execution assignment covers the transfers.
+Out of scope: renaming, changing visibility, transferring public repositories, updating
+local clones' remotes.
+
+## S4 — Adopt the remaining The-Running-Dev repositories
+Status: todo
+Delivers: Every public SubZeroDev repository I own is managed and carries the checks and the
+stricter settings it had before, with no classic protection left on any of them, and I know
+which of those checks may no longer be produced.
+
+Touches:
+- `repositories/The-Running-Dev/` (one file per adopted repository);
+- `config/adoptions.json`;
+- `design/90-decisions.md` (any `--pin` resolution or reduction).
+
+Depends on: S1, S2
+
+Acceptance:
+  - S4.2 SubZeroDev.AgentKit's YAML has `videos`, `checks` and `node / Result`.
+    SubZeroDev.Plugins.GitHub's has both `Application quality` checks and `docs / Build`.
+    SubZeroDev.WinGet's has `machine-state` without `integration_id`, and `build / Result`
+    with 15368.
+  - S4.3 `GET .../branches/main/protection` returns 404 "Branch not protected" for
+    GameEngine, AgentKit, Journal, Platform, ServiceContract, PluginContract, Plugins.GitHub
+    and PSGenerator.
+  - S4.4 Each adoption pull request leaves at most 10 records pending. A failure stops the
+    apply for that repository, and no classic protection is removed for a repository whose
+    verify did not pass.
+  - S4.6 `tofu plan` reports no changes.
+  - S4.7 Each adoption pull request's description carries the prepare report's
+    `observeChecks` results. Every check reported `NotObserved` or `ObservedOtherApp` is
+    named in `design/90-decisions.md`, as kept or as a follow-up.
+  - S4.8 *(pass-2 F8, replaces S4.1)* Every unarchived `SubZeroDev.*` repository under
+    The-Running-Dev is in exactly one of three sets:
+    - `preexisting`: BibleStudy, GitHub, MemoryKit and WindowManager, each with its YAML
+      and state and no adoption record;
+    - adopted: YAML, record and progress `complete`;
+    - excluded: SubZeroDev.AgentKit.ExecutionProof-20261109.
+  - S4.9 *(pass-2 F2, D8)* Each repository whose protection before adoption had either of
+    these keeps it in its YAML `protection` and in its live `Main` ruleset:
+    - strict checks: 6 repositories observed;
+    - fewer merge methods than the standard: 11 `Main` rulesets observed.
+
+    No record lists a reduction unless the owner approved it in its pull request.
+Out of scope: fixing CI in any adopted repository, changing repository contents,
+non-SubZeroDev repositories, archived repositories.
+
+## S5 — Adopt the remaining AbsoluteZeroDev repositories
+Status: todo
+Delivers: Every SubZeroDev repository in the organization is managed with the same standard
+as my own.
+
+Touches:
+- `repositories/AbsoluteZeroDev/` (one file per adopted repository);
+- `config/adoptions.json`.
+
+Depends on: S2
+
+Acceptance:
+  - S5.1 Every unarchived `SubZeroDev.*` repository under AbsoluteZeroDev has a YAML file
+    and an adoption record.
+  - S5.2 Each has an `active` `Main` ruleset that verifies. The six that had one keep their
+    ruleset id: Infra, Dashboard, Media, HollowMoon, Cleaner and HotCorners. The five that
+    had none got one through the missing-ruleset path.
+  - S5.3 `tofu plan` reports no changes.
+Out of scope: organization-level settings, members, teams, organization rulesets.
+
+## S6 — Prove the definition of done and document it
+Status: todo
+Delivers: Anyone running the repository on the state host can check in one command that
+adoption is complete and stays complete, and the docs explain both owners, adoption,
+transfer and recovery.
+
+Touches:
+- `scripts/check-adoption.ts`;
+- `package.json` (`check:adoption`);
+- `docs/docs/`:
+  - the adoption page;
+  - owner changes;
+  - the operations page;
+  - recovery;
+- `README.md`;
+- tests.
+
+Depends on: S3, S4, S5
+
+Acceptance:
+  - S6.1 `npm run check:adoption` exits 0 and prints no findings on the live accounts.
+  - S6.2 Unit tests:
+    - each `Finding` kind is produced from a fake-runner fixture that contains exactly that
+      problem, and none from a clean fixture;
+    - `ChecksDropped` is produced when a YAML check is removed even though the live
+      ruleset matches the YAML.
+  - S6.5 `check:adoption` exits `RunLocked` while another run holds the lock.
+  - S6.6 *(pass-2 F9, replaces S6.3)* `check:adoption` compares ExecutionProof with the
+    S1.28 baseline field by field. Fixtures, each giving `ExcludedChanged` with the field
+    path and both values:
+    - a ruleset's enforcement changed;
+    - a required check added inside a ruleset;
+    - one classic setting changed;
+    - a part that was `unavailable` becoming readable.
+  - S6.7 *(replaces S6.4)* The docs site builds, and three pages cover the new commands:
+    - **The adoption page** names:
+      - the commands `adopt:prepare`, `adopt:apply`, `adopt:rebind`, `transfer:prepare`,
+        `transfer` and `check:adoption`;
+      - the adoption records;
+      - `preexisting`;
+      - the exclusion and transfer lists.
+    - **The operations page** says three things:
+      - an adoption pull request is followed by `adopt:apply` on the state host;
+      - transfers need the operator at a terminal;
+      - plain `tofu apply` never adopts.
+    - **The recovery page** describes `adopt:takeover`.
+  - S6.8 *(pass-2 F8)* Fixtures:
+    - 4 pre-existing repositories, 1 adopted with one record, and 1 excluded → no
+      findings;
+    - a pre-existing repository missing its YAML, or missing its state →
+      `PreexistingIncomplete` naming it;
+    - a new YAML with no record → `RecordMissing`;
+    - a name in both `preexisting` and `adoptions` → `Uncategorised`.
+Out of scope: scheduling the check in CI (the state is local), an owner option for
+`new-repository` / `new-project`.
