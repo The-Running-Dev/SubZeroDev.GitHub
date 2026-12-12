@@ -4,6 +4,48 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 
 Once the entries pass 64 KiB, `node tools/decisions.ts --rotate` moves the oldest word for word into `design/decisions/` and lists every entry in an `## Index` here; `--show "<words>"` prints an archived one.
 
+## 2026-12-12 — D16 S1 is built up to its live steps
+
+Status: decided in the S1 build, within the pass-2 handoff's limit. That assignment covers
+design and disposable verification only.
+
+Context: S1 mixes criteria that fakes and fixtures can prove with criteria that need the
+operator's state passphrase or a GitHub write. Those live steps need a separate execution
+assignment.
+
+Chosen:
+- **Scope of the build:** every unit and fixture criterion is built and tested, and S1.1
+  ran for real, read-only. S1 stays `todo`, `Blocked by:` the execution assignment, which
+  runs:
+  - S1.3 and S1.11, the real prepare and plan;
+  - S1.4, S1.8 and S1.9;
+  - the live half of S1.21;
+  - S1.32.
+
+  The prepare in S1.11 writes `repositories/SubZeroDev.GameEngine.yaml`, so this build does
+  not add that file.
+- **Verification:** the slice's `verifyMainRules` is `judgeMainRules` in
+  `scripts/lib/plan-guard.ts`. It is a pure function of the rules GitHub applies to `main`.
+  `adopt:apply` reads those rules and calls it, so tests judge fixed inputs without a fake
+  GitHub.
+- **Plan guard baseline:** `assertAdoptionPlan` gets the rules kept on `main` (retained
+  rulesets) with the snapshot's protection. A planned `Main` is then judged by the
+  protection `main` would actually have, as `judgeMainRules` judges it after apply.
+- **Credentials in baselines:** snapshot normalisation drops `temp_clone_token`, a
+  short-lived clone credential that GitHub returns in repository settings. It is never
+  written to `.adoption/` or `config/`.
+- **S1.23 fixtures:** the gating fixtures run with `tofu test` against a temporary copy of
+  the root configuration, inside `tests/tofu.integration.ts`. The copy holds the fixture's
+  definitions, adoption records and progress files.
+
+Rejected:
+- **Marking S1 `done` with the live criteria pending:** `get-next-slice` would treat the
+  adoption as proven.
+- **Leaving S1 `todo` without `Blocked by:`:** the next `/next` would rebuild S1 instead of
+  moving to S2.
+- **A GitHub-reading `verifyMainRules` in the library:** it duplicated the read that
+  `adopt:apply` already makes.
+
 ## 2026-12-12 — D15 Approach confirmed: adopt in place through `main`, one state, two static owners
 
 Status: decided by the owner. This confirms D1 as revised by D2 and D7.

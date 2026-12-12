@@ -16,7 +16,11 @@
     "smoke": "node tests/node-smoke.ts",
     "smoke:starter": "node tests/starter-smoke.ts",
     "check:typescript-hold": "node scripts/check-typescript-hold.ts",
-    "check:actionlint-version": "node scripts/check-actionlint-version.ts"
+    "check:actionlint-version": "node scripts/check-actionlint-version.ts",
+    "adopt:prepare": "node scripts/adopt-repository.ts prepare",
+    "adopt:apply": "node scripts/adopt-repository.ts apply",
+    "adopt:rebind": "node scripts/adopt-repository.ts rebind",
+    "adopt:takeover": "node scripts/adopt-repository.ts takeover"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",

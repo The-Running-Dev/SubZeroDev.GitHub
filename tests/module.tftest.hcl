@@ -133,6 +133,46 @@ run "required_checks_become_required_status_checks" {
   }
 }
 
+run "protection_keeps_stricter_values" {
+  command = plan
+
+  module {
+    source = "./modules/repository"
+  }
+
+  variables {
+    required_checks = [{ context = "build / Result", integration_id = 15368 }]
+    protection = {
+      strict_required_checks          = true
+      required_approving_review_count = 1
+      allowed_merge_methods           = ["squash", "rebase"]
+    }
+  }
+
+  assert {
+    condition = (
+      github_repository_ruleset.main.rules[0].required_status_checks[0].strict_required_status_checks_policy
+      && github_repository_ruleset.main.rules[0].pull_request[0].required_approving_review_count == 1
+      && toset(github_repository_ruleset.main.rules[0].pull_request[0].allowed_merge_methods) == toset(["squash", "rebase"])
+    )
+    error_message = "protection must carry strict checks, the review count and the merge methods onto the Main ruleset."
+  }
+}
+
+run "invalid_merge_method_is_rejected" {
+  command = plan
+
+  module {
+    source = "./modules/repository"
+  }
+
+  variables {
+    protection = { allowed_merge_methods = ["fast-forward"] }
+  }
+
+  expect_failures = [var.protection]
+}
+
 run "disabled_enforcement_is_passed_through" {
   command = plan
 

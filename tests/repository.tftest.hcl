@@ -16,10 +16,10 @@ run "every_yaml_file_becomes_a_repository" {
 
   assert {
     condition = alltrue([
-      for definition in values(local.repositories) :
-      definition == null ? true : length(setsubtract(keys(definition), ["description", "homepage_url", "visibility", "topics", "required_checks", "auto_init", "publish"])) == 0
+      for definition in values(local.definitions) :
+      definition == null ? true : length(setsubtract(keys(definition), ["description", "homepage_url", "visibility", "topics", "required_checks", "auto_init", "publish", "protection"])) == 0
     ])
-    error_message = "repositories/*.yaml may only use description, homepage_url, visibility, topics, required_checks, auto_init and publish; any other key is silently ignored."
+    error_message = "repositories/*.yaml may only use description, homepage_url, visibility, topics, required_checks, auto_init, publish and protection; any other key is silently ignored."
   }
 
   assert {

@@ -39,3 +39,37 @@ export function repositoryYaml(definition: RepositoryDefinition): string {
   if (definition.publish) lines.push('publish: true');
   return `${lines.join('\n')}\n`;
 }
+
+export interface AdoptionDefinition {
+  description: string;
+  homepage_url: string | null;
+  visibility: 'public' | 'private';
+  topics: string[];
+  required_checks: Array<{ context: string; integration_id?: number }>;
+  protection: { strict_required_checks?: boolean; required_approving_review_count?: number; allowed_merge_methods?: string[] };
+}
+
+// The definition adopt:prepare writes: GitHub's current values, so the import plans no
+// change to them; auto_init false, because the repository already exists.
+export function adoptionYaml(definition: AdoptionDefinition): string {
+  const lines = [`description: ${yamlString(definition.description)}`];
+  if (definition.homepage_url) lines.push(`homepage_url: ${yamlString(definition.homepage_url)}`);
+  lines.push(`visibility: ${definition.visibility}`);
+  if (definition.topics.length) lines.push('topics:', ...definition.topics.map((topic) => `  - ${yamlString(topic)}`));
+  lines.push('auto_init: false');
+  if (definition.required_checks.length) {
+    lines.push('required_checks:');
+    for (const check of definition.required_checks) {
+      lines.push(`  - context: ${yamlString(check.context)}`);
+      if (check.integration_id !== undefined) lines.push(`    integration_id: ${check.integration_id}`);
+    }
+  }
+  const { strict_required_checks: strict, required_approving_review_count: reviews, allowed_merge_methods: methods } = definition.protection;
+  if (strict !== undefined || reviews !== undefined || methods) {
+    lines.push('protection:');
+    if (strict !== undefined) lines.push(`  strict_required_checks: ${strict}`);
+    if (reviews !== undefined) lines.push(`  required_approving_review_count: ${reviews}`);
+    if (methods) lines.push('  allowed_merge_methods:', ...methods.map((method) => `    - ${yamlString(method)}`));
+  }
+  return `${lines.join('\n')}\n`;
+}

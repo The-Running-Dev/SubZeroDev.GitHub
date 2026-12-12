@@ -47,6 +47,27 @@ variable "required_checks" {
   nullable = false
 }
 
+variable "protection" {
+  description = "Values stricter than the standard that an adopted repository keeps: strict required checks, an approving review count, fewer merge methods."
+  type = object({
+    strict_required_checks          = optional(bool, false)
+    required_approving_review_count = optional(number, 0)
+    allowed_merge_methods           = optional(list(string), ["merge", "squash", "rebase"])
+  })
+  default  = {}
+  nullable = false
+
+  validation {
+    condition = (
+      length(var.protection.allowed_merge_methods) > 0
+      && length(setsubtract(var.protection.allowed_merge_methods, ["merge", "squash", "rebase"])) == 0
+      && var.protection.required_approving_review_count >= 0
+      && var.protection.required_approving_review_count <= 10
+    )
+    error_message = "protection.allowed_merge_methods must be a non-empty subset of merge, squash and rebase, and required_approving_review_count must be 0 to 10."
+  }
+}
+
 variable "enforcement" {
   type     = string
   default  = "active"
