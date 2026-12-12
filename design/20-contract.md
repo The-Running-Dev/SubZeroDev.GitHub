@@ -466,9 +466,9 @@ One error class, `AdoptionError`, with a `code`; no bare `Error` from new code.
 - **U2** — An owner option for `new-repository` / `new-project` (design Open question 4):
   no signature until decided.
 - **U3** — *Settled (pass-1 F16 ruling):* snapshots live under `.adoption/` in the checkout.
-- **U4** — How `assertAdoptionPlan` treats an in-place update whose `after_unknown` holds
-  values (computed attributes the provider fills on apply): refuse, or allow on a fixed list
-  of attributes. Needs a real adoption plan to decide; S1 produces one.
+- **U4** — *Settled (D18):* `assertAdoptionPlan` refuses a `Main` ruleset whose rules,
+  bypass actors, enforcement or conditions are unknown until apply, and allows other
+  computed values. The real GameEngine plan had none.
 - **U5** — *Settled (pass-2 F10):* import blocks exist only for names in `var.adopt`, so a
   record's ruleset id is acted on only by `adopt:apply`. The id changes only through
   `adopt:rebind`. Whether the provider imports a rebound id cleanly is proven in a
