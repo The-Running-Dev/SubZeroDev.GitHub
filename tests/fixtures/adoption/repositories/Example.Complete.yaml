@@ -1,0 +1,9 @@
+description: 'Adopted'
+auto_init: false
+required_checks:
+  - context: 'build'
+    integration_id: 15368
+protection:
+  strict_required_checks: true
+  allowed_merge_methods:
+    - 'squash'

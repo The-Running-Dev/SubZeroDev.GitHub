@@ -20,3 +20,10 @@ variable "bootstrap_repositories" {
   default     = []
   nullable    = false
 }
+
+variable "adopt" {
+  description = "Repositories adopt:apply is importing in this run. Set only by scripts/adopt-repository.ts."
+  type        = list(string)
+  default     = []
+  nullable    = false
+}

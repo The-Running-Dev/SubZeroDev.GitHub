@@ -207,8 +207,9 @@ change the state, since when, and the state's serial and lineage at that moment 
   and a rename, and only when a stable field changed (pass-2 F11). Raw, unencrypted JSON;
   it holds no secrets (GitHub never returns secret values) but is private metadata.
 - *Adoption progress* `.adoption/progress/<owner>/<name>.json`: `{ phase, at, state_serial }`
-  with `phase` one of `applying`, `in_state`, `verified`, `complete` (see Apply). It tells
-  the root config which adoptions are in state (pass-2 F7).
+  with `phase` one of `prepared`, `applying`, `in_state`, `verified`, `complete` (see
+  Apply). Prepare writes `prepared`, so every record has one on the state host. It tells
+  the root config which adoptions are in state (pass-2 F7, D17).
 - *Transfer record* `.adoption/transfers/<name>.json`: the transfer snapshot plus its
   `phase` (see Transfer) and each phase's time (pass-2 F5).
 - *Run lock* `.adoption/run.lock`: process id, host, command, start time and a random token.
@@ -290,6 +291,9 @@ Observed 2026-12-12 with provider 6.13.0 (pass-2 F1):
   `applying`, because that run stopped where its repository may already be in state. A
   `terraform_data` precondition makes the failure name the repository and say "run
   `npm run adopt:apply`".
+- **A lost progress file (D17):** where the state file exists, a plan fails if any record
+  has no progress file, and names the record. Without that file the plan would drop the
+  repository and archive it; the fix is to restore the file from Dropbox version history.
 
 So a plain `tofu plan` or `tofu apply`, `new-repository` and `new-project` never import a
 pending repository, never create its ruleset, and never plan to archive a half-adopted
@@ -585,7 +589,9 @@ pull. The docs site gets three pages:
 | Transfer | crash or timeout after the request | phase `requested` | re-run polls by id, never reports success without the compare | phase `requested` |
 | Transfer | something lost on transfer | post-transfer compare | `TransferLoss`, exit non-zero; every re-run compares again | phase `loss`; the snapshot says what to restore |
 | Run lock | held by a live run | lock file and process check | `RunLocked`, retryable | nothing |
-| Run lock | left by a dead run on this host | process check | replace it and log the old holder | nothing |
+| Run lock | left by a dead run on this host | process check | replace it under `run.lock.reclaim` and log the old holder; a run that loses the race exits `RunLocked` | nothing |
+| Run lock | unreadable | parse | `RunLocked`; delete it if no run is active | nothing |
+| State host | the state is older than, or other than, the one the last run left | serial and lineage against `host.json` | `StateRolledBack`; restore the state from Dropbox version history | nothing |
 | Run lock | left by another host | host field | `RunLocked` naming the host; recovery is `adopt:takeover` | nothing |
 | State host | run on another host or in a linked worktree | `.adoption/host.json`, `git rev-parse` | `WrongHost`, `NotPrimaryCheckout` | nothing |
 | State host | Dropbox conflicted copy of the state or `.adoption/` | file names | `ConflictedCopy`; the owner resolves by hand | nothing |
@@ -615,6 +621,7 @@ window:
 - **Workstation loss (D10).** `adopt:takeover --from <host>`, run by the operator at a
   terminal on the new host:
   - refuses while any Dropbox conflicted copy of the state or of `.adoption/` exists;
+  - refuses while a run on this host still holds the lock;
   - prints the state's serial and lineage and the lock's holder, and requires the operator
     to type the old host's name;
   - moves the old lock and `host.json` to `.adoption/quarantine/`;

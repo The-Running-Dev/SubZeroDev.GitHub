@@ -1,0 +1,64 @@
+{
+  "repositories": [
+    {
+      "owner": "The-Running-Dev",
+      "name": "SubZeroDev.AgentKit.ExecutionProof-20261109",
+      "id": 1451802994,
+      "baseline": {
+        "settings": {
+          "id": 1451802994,
+          "name": "SubZeroDev.AgentKit.ExecutionProof-20261109",
+          "full_name": "The-Running-Dev/SubZeroDev.AgentKit.ExecutionProof-20261109",
+          "private": true,
+          "owner": {
+            "login": "The-Running-Dev",
+            "id": 403682,
+            "gravatar_id": "",
+            "type": "User",
+            "user_view_type": "public",
+            "site_admin": false
+          },
+          "description": "Disposable repository for two-slice delivery verification",
+          "fork": false,
+          "homepage": null,
+          "language": "TypeScript",
+          "has_issues": false,
+          "has_projects": true,
+          "has_downloads": false,
+          "has_wiki": false,
+          "has_pages": false,
+          "has_discussions": false,
+          "archived": false,
+          "disabled": false,
+          "license": null,
+          "allow_forking": true,
+          "is_template": false,
+          "web_commit_signoff_required": false,
+          "has_pull_requests": true,
+          "pull_request_creation_policy": "all",
+          "topics": [],
+          "visibility": "private",
+          "default_branch": "main",
+          "allow_squash_merge": true,
+          "allow_merge_commit": true,
+          "allow_rebase_merge": true,
+          "allow_auto_merge": false,
+          "delete_branch_on_merge": false,
+          "allow_update_branch": false,
+          "use_squash_pr_title_as_default": false,
+          "squash_merge_commit_message": "COMMIT_MESSAGES",
+          "squash_merge_commit_title": "COMMIT_OR_PR_TITLE",
+          "merge_commit_message": "PR_TITLE",
+          "merge_commit_title": "MERGE_MESSAGE"
+        },
+        "rulesets": {
+          "unavailable": "PlanForbidden"
+        },
+        "rules_for_main": {
+          "unavailable": "PlanForbidden"
+        },
+        "classic_protection": "unavailable:PlanForbidden"
+      }
+    }
+  ]
+}

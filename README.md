@@ -150,14 +150,13 @@ Edit `modules/repository/main.tf`. The next `tofu apply` brings every repository
 
 ## Bring an existing repository under management
 
-Add its YAML, then import both resources before applying:
+Adopt it in two steps, never with a hand-run `tofu import`. On a branch, `adopt:prepare` reads the repository from GitHub and writes its YAML and adoption record:
 
 ```bash
-tofu import 'module.repository["SubZeroDev.Thing"].github_repository.this' SubZeroDev.Thing
-tofu import 'module.repository["SubZeroDev.Thing"].github_repository_ruleset.main' SubZeroDev.Thing:<ruleset id>
+npm run adopt:prepare -- --owner The-Running-Dev --name SubZeroDev.Thing
 ```
 
-A repository without a `Main` ruleset needs only the first import; the apply creates the ruleset.
+After that pull request merges, `npm run adopt:apply` on the state host imports the repository and its `Main` ruleset, verifies `Main`, and only then removes classic branch protection. [Day-to-day operations](https://the-running-dev.github.io/SubZeroDev.GitHub/operations) covers reductions, pins, `adopt:rebind` and `adopt:takeover`.
 
 ## Test
 

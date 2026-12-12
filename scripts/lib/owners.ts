@@ -1,0 +1,72 @@
+// The two GitHub owners, where each one's definitions live, and the repositories no
+// script may touch (config/adoption-exclusions.json) or adopt (config/adoptions.json
+// "preexisting").
+
+import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fail } from './errors.ts';
+import type { RequiredCheck } from './github.ts';
+import type { Reduction } from './protection.ts';
+
+export type Owner = 'The-Running-Dev' | 'AbsoluteZeroDev';
+export const owners: readonly Owner[] = ['The-Running-Dev', 'AbsoluteZeroDev'];
+
+export function moduleAddress(owner: Owner, name: string): string {
+  return owner === 'The-Running-Dev' ? `module.repository["${name}"]` : `module.organization_repository["${name}"]`;
+}
+
+// S1 keeps repositories/ flat: only The-Running-Dev is adopted, and the per-owner folders
+// arrive with the second owner.
+export function definitionPath(root: string, owner: Owner, name: string): string {
+  if (owner !== 'The-Running-Dev') fail('InvalidOption', `S1 adopts under The-Running-Dev only; got ${owner}.`);
+  return join(root, 'repositories', `${name}.yaml`);
+}
+
+export interface Exclusion {
+  owner: Owner;
+  name: string;
+  id: number;
+  baseline: unknown;
+}
+
+export function readExclusions(root: string): ReadonlyMap<string, Exclusion> {
+  const file = JSON.parse(readFileSync(join(root, 'config', 'adoption-exclusions.json'), 'utf8')) as { repositories: Exclusion[] };
+  return new Map(file.repositories.map((entry) => [entry.name, entry]));
+}
+
+// Called before any step that can lead to a write (I3).
+export function assertNotExcluded(exclusions: ReadonlyMap<string, Exclusion>, name: string): void {
+  const entry = exclusions.get(name);
+  if (entry) fail('Excluded', `${name} (id ${entry.id}) is in config/adoption-exclusions.json; no script may change it.`);
+}
+
+// Every file the adoption scripts write goes through a temporary file and a rename, so a
+// stopped run leaves the old file or the new one, never half of one.
+export function writeFileAtomic(path: string, text: string): void {
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(`${path}.adopt-tmp`, text);
+  renameSync(`${path}.adopt-tmp`, path);
+}
+
+export function jsonText(value: unknown): string {
+  return `${JSON.stringify(value, null, 2)}\n`;
+}
+
+export interface AdoptionRecord {
+  owner: Owner; name: string; id: number; main_ruleset_id: number | null;
+  previous_ruleset_ids: number[]; checks: RequiredCheck[]; pins: Record<string, number | null>;
+  reductions: Reduction[]; initialise_main: boolean;
+}
+export interface Adoptions { preexisting: string[]; adoptions: AdoptionRecord[] }
+
+export function adoptionsPath(root: string): string {
+  return join(root, 'config', 'adoptions.json');
+}
+
+export function readAdoptions(root: string): Adoptions {
+  return JSON.parse(readFileSync(adoptionsPath(root), 'utf8')) as Adoptions;
+}
+
+export function writeAdoptions(root: string, adoptions: Adoptions): void {
+  writeFileAtomic(adoptionsPath(root), jsonText(adoptions));
+}

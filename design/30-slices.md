@@ -38,6 +38,7 @@ state. "Fixture" means a fake runner or mocked-provider test, with no GitHub wri
 
 ## S1 — Adopt one public repository end to end
 Status: todo
+Blocked by: a separate execution assignment and the operator's `TF_VAR_state_passphrase`, for the live criteria S1.3, S1.4, S1.8, S1.9, S1.11, S1.21 (live check) and S1.32. Everything else is built and tested (D16).
 Delivers: I can bring one existing public repository that has its own `Main` ruleset and
 classic protection under management with a prepare command, a reviewed pull request and an
 apply command, keeping its required checks and its stricter settings, and never leaving its

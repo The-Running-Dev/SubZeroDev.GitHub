@@ -4,6 +4,77 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 
 Once the entries pass 64 KiB, `node tools/decisions.ts --rotate` moves the oldest word for word into `design/decisions/` and lists every entry in an `## Index` here; `--show "<words>"` prints an archived one.
 
+## 2026-12-12 — D17 Review fixes to the S1 build
+
+Status: decided in the S1 build, from the independent review of pull request #76.
+
+Context: the review found no blockers and five should-fix gaps in restart, gating and
+locking.
+
+Chosen:
+- **Restart after the classic delete:** a `verified` record whose classic protection is
+  already gone is not `BaselineChanged`; apply logs it and finishes.
+- **Order:** apply finishes records stopped at `applying` before any other, since the
+  root config refuses every plan while one exists.
+- **Lost progress files:** prepare writes phase `prepared`. Where the state file exists, a
+  plan fails for a record with no progress file instead of dropping and archiving it.
+  Prepare refuses to recreate one for a record already in state.
+- **Run lock:** a dead lock is replaced only under `run.lock.reclaim`, so two runs cannot
+  both take it; losing the create, or an unreadable lock, is `RunLocked`.
+- **State rollback:** each release records the state's serial and lineage in `host.json`;
+  a later run refuses an older serial or another lineage (`StateRolledBack`).
+- **Takeover:** refuses while a run on this host holds the lock.
+- **Variable files:** apply refuses a `terraform.tfvars` or `*.auto.tfvars` in the
+  checkout, which could override what it passes.
+
+Rejected:
+- **Checking visibility in the plan guard:** the module never plans a visibility change for
+  an adopted record, and `CanaryFailed` already covers a provider pointed elsewhere.
+- **A guard against a recycled process id:** a recycled id reads as alive, so the run
+  refuses; that errs safe.
+
+## 2026-12-12 — D16 S1 is built up to its live steps
+
+Status: decided in the S1 build, within the pass-2 handoff's limit. That assignment covers
+design and disposable verification only.
+
+Context: S1 mixes criteria that fakes and fixtures can prove with criteria that need the
+operator's state passphrase or a GitHub write. Those live steps need a separate execution
+assignment.
+
+Chosen:
+- **Scope of the build:** every unit and fixture criterion is built and tested, and S1.1
+  ran for real, read-only. S1 stays `todo`, `Blocked by:` the execution assignment, which
+  runs:
+  - S1.3 and S1.11, the real prepare and plan;
+  - S1.4, S1.8 and S1.9;
+  - the live half of S1.21;
+  - S1.32.
+
+  The prepare in S1.11 writes `repositories/SubZeroDev.GameEngine.yaml`, so this build does
+  not add that file.
+- **Verification:** the slice's `verifyMainRules` is `judgeMainRules` in
+  `scripts/lib/plan-guard.ts`. It is a pure function of the rules GitHub applies to `main`.
+  `adopt:apply` reads those rules and calls it, so tests judge fixed inputs without a fake
+  GitHub.
+- **Plan guard baseline:** `assertAdoptionPlan` gets the rules kept on `main` (retained
+  rulesets) with the snapshot's protection. A planned `Main` is then judged by the
+  protection `main` would actually have, as `judgeMainRules` judges it after apply.
+- **Credentials in baselines:** snapshot normalisation drops `temp_clone_token`, a
+  short-lived clone credential that GitHub returns in repository settings. It is never
+  written to `.adoption/` or `config/`.
+- **S1.23 fixtures:** the gating fixtures run with `tofu test` against a temporary copy of
+  the root configuration, inside `tests/tofu.integration.ts`. The copy holds the fixture's
+  definitions, adoption records and progress files.
+
+Rejected:
+- **Marking S1 `done` with the live criteria pending:** `get-next-slice` would treat the
+  adoption as proven.
+- **Leaving S1 `todo` without `Blocked by:`:** the next `/next` would rebuild S1 instead of
+  moving to S2.
+- **A GitHub-reading `verifyMainRules` in the library:** it duplicated the read that
+  `adopt:apply` already makes.
+
 ## 2026-12-12 — D15 Approach confirmed: adopt in place through `main`, one state, two static owners
 
 Status: decided by the owner. This confirms D1 as revised by D2 and D7.

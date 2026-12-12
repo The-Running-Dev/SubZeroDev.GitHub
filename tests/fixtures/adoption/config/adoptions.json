@@ -1,0 +1,13 @@
+{
+  "preexisting": ["Example.Managed"],
+  "adoptions": [
+    {
+      "owner": "The-Running-Dev", "name": "Example.Pending", "id": 101, "main_ruleset_id": null,
+      "previous_ruleset_ids": [], "checks": [], "pins": {}, "reductions": [], "initialise_main": true
+    },
+    {
+      "owner": "The-Running-Dev", "name": "Example.Complete", "id": 102, "main_ruleset_id": 7,
+      "previous_ruleset_ids": [], "checks": [{ "context": "build", "integration_id": 15368 }], "pins": {}, "reductions": [], "initialise_main": false
+    }
+  ]
+}

@@ -47,11 +47,11 @@ resource "github_repository_ruleset" "main" {
     non_fast_forward = true
 
     pull_request {
-      allowed_merge_methods             = ["merge", "squash", "rebase"]
+      allowed_merge_methods             = var.protection.allowed_merge_methods
       dismiss_stale_reviews_on_push     = true
       require_code_owner_review         = false
       require_last_push_approval        = false
-      required_approving_review_count   = 0
+      required_approving_review_count   = var.protection.required_approving_review_count
       required_review_thread_resolution = true
     }
 
@@ -59,7 +59,7 @@ resource "github_repository_ruleset" "main" {
       for_each = length(var.required_checks) > 0 ? [1] : []
 
       content {
-        strict_required_status_checks_policy = false
+        strict_required_status_checks_policy = var.protection.strict_required_checks
         do_not_enforce_on_create             = false
 
         dynamic "required_check" {
