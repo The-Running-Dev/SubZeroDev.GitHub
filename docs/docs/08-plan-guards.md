@@ -1,6 +1,6 @@
 ---
 title: Plan guards
-description: The checks new-repository.ts runs on every saved plan before applying it, including the target-scoped guard for automation.
+description: The checks new-repository.ts runs on every saved plan before applying it, including the target-scoped guard.
 ---
 
 # Plan guards
@@ -15,11 +15,11 @@ This guard is always on. It refuses any plan with a `delete` action, which inclu
 Plan destroys or replaces: module.repository["SubZeroDev.Old"].github_repository.this. Re-run with --force if that is intended.
 ```
 
-`--force` allows the plan. Deleting a repository's resource archives it rather than deleting it (see [archive on destroy](03-repository-standard.md#archive-on-destroy)), but a replacement can still recreate a ruleset, so read the plan before forcing it.
+`--force` relaxes this guard, but the target-scoped guard below refuses every delete anyway, so a destructive plan never applies through the script. Deleting a repository's resource archives it rather than deleting it (see [archive on destroy](03-repository-standard.md#archive-on-destroy)); make such a change with `tofu plan` and `tofu apply` yourself.
 
 ## Target-scoped guard
 
-`--target-scoped` is for automation that is allowed to create one named repository and nothing else, such as AgentKit's `/setup-project`. Each saved plan must contain exactly the expected transition for its phase:
+This guard is always on: the script may create one named repository and nothing else. Each saved plan must contain exactly the expected transition for its phase:
 
 | Phase | Allowed changes |
 | --- | --- |
@@ -34,28 +34,28 @@ Everything else in the plan must be a `no-op`. The guard refuses:
 - any move (`previous_address`) or import, even one reported as a `no-op`;
 - a plan that is missing one of the expected changes.
 
-`--force` cannot bypass this guard. It still relaxes the non-destructive guard, but the target-scoped guard refuses deletes anyway.
+The repository addresses are `module.repository["<name>"]…`, because the script creates The-Running-Dev's repositories only. A change to an AbsoluteZeroDev repository, under `module.organization_repository`, is refused like any other address.
 
-### Using it
-
-Pass `--target-scoped` to both the preview and the real run. A preview does not authorize a later plan, because each run plans again and checks its own plan:
+`--force` cannot bypass this guard. A preview does not authorize a later plan, because each run plans again and checks its own plan:
 
 ```bash
-node scripts/new-repository.ts --name SubZeroDev.Thing --path ../SubZeroDev.Thing --target-scoped --plan-only
-node scripts/new-repository.ts --name SubZeroDev.Thing --path ../SubZeroDev.Thing --target-scoped
+node scripts/new-repository.ts --name SubZeroDev.Thing --path ../SubZeroDev.Thing --plan-only
+node scripts/new-repository.ts --name SubZeroDev.Thing --path ../SubZeroDev.Thing
 ```
 
-A caller can find out whether this version supports the guard before relying on it:
+### For callers
+
+`--target-scoped` is still accepted and changes nothing, so callers that pass it, such as AgentKit's `/setup-project`, keep working. A caller can find out whether this version guards every plan before relying on it:
 
 ```bash
 node scripts/new-repository.ts --capabilities
 ```
 
-It prints `{"targetScoped":true}`. Without `--target-scoped`, the script behaves as it always has: only the non-destructive guard applies.
+It prints `{"targetScoped":true}`.
 
 ### When it stops
 
-If a target-scoped run fails, the error says how far it got and leaves the definition in place:
+If a run fails, other than with `--plan-only`, the error says how far it got and leaves the definition in place:
 
 ```text
 Target-scoped setup stopped: <reason> Creation apply completed; main push did not complete. Definition retained at <path>. Verify remote state before retrying; no rollback was attempted.

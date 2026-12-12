@@ -3,7 +3,7 @@
 // folder, the real OpenTofu state, or GitHub.
 
 import { appendFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { hostname, tmpdir } from 'node:os';
 import { delimiter, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { TestContext } from 'node:test';
@@ -21,10 +21,25 @@ export function tempDir(t: TestContext): string {
   return path;
 }
 
-// A copy of scripts/ with an empty repositories/ beside it, for tests that run an entry point's CLI.
+// A copy of scripts/ with an empty repositories/The-Running-Dev/ beside it, for tests that
+// run an entry point's CLI. It is a state host for this machine (a primary checkout's .git
+// folder and .adoption/host.json), with no adoption records, so the run lock and the
+// AdoptionPending check pass.
+// A primary checkout on this host, with no state yet and no adoptions: what
+// new-repository.ts and new-project.ts need before they plan.
+export function stateHostRoot(root: string): string {
+  mkdirSync(join(root, 'repositories', 'The-Running-Dev'), { recursive: true });
+  mkdirSync(join(root, '.git'));
+  mkdirSync(join(root, '.adoption'));
+  mkdirSync(join(root, 'config'));
+  writeFileSync(join(root, '.adoption', 'host.json'),
+    `${JSON.stringify({ host: hostname(), since: '2026-12-01T00:00:00Z', state_serial: null, state_lineage: null })}\n`);
+  writeFileSync(join(root, 'config', 'adoptions.json'), `${JSON.stringify({ preexisting: [], adoptions: [] })}\n`);
+  return root;
+}
+
 export function testRoot(t: TestContext): string {
-  const root = join(tempDir(t), 'root');
-  mkdirSync(join(root, 'repositories'), { recursive: true });
+  const root = stateHostRoot(join(tempDir(t), 'root'));
   cpSync(join(repositoryRoot, 'scripts'), join(root, 'scripts'), { recursive: true });
   return root;
 }
@@ -106,7 +121,7 @@ export interface TofuMock {
 // Records every tofu call with its subcommand, arguments, and the bootstrap variable it
 // was given. `plan` saves its resource_changes as plan JSON under its -out path, so show
 // and apply record the exact saved plan; `output` returns cloneUrl as the http_clone_url
-// of repositoryName. `gh auth token` returns ghToken. graphify calls are recorded too:
+// of repositoryName, owned by The-Running-Dev. `gh auth token` returns ghToken. graphify calls are recorded too:
 // `update .` writes graphify-out/GRAPH_REPORT.md and `hook install` appends the merge-driver
 // line to .gitattributes, as Graphify does. Every other command really runs.
 export function tofuMock(options: { repositoryName?: string; cloneUrl?: string } = {}): { mock: TofuMock; runner: Runner } {
@@ -170,7 +185,7 @@ export function tofuMock(options: { repositoryName?: string; cloneUrl?: string }
         return result(0);
       }
       case 'show': return result(0, readFileSync(planPath!, 'utf8'));
-      case 'output': return result(0, JSON.stringify({ [mock.repositoryName]: { http_clone_url: mock.cloneUrl } }));
+      case 'output': return result(0, JSON.stringify({ [mock.repositoryName]: { owner: 'The-Running-Dev', http_clone_url: mock.cloneUrl } }));
       default: return result(0);
     }
   };
@@ -230,4 +245,32 @@ export function testEnv(overrides: NodeJS.ProcessEnv = {}): NodeJS.ProcessEnv {
 export function testContext(root: string, overrides: Partial<Context> = {}): Context & { log: MemoryLog } {
   const log = memoryLog();
   return { root, env: testEnv(), run, runCommand, ...overrides, log: (overrides.log as MemoryLog | undefined) ?? log };
+}
+
+// The plans the always-on guard accepts for creating name: Create (with --path the ruleset
+// starts disabled; with publish the release environment and its policies too), then with
+// --path the ruleset's Activate. Set them as tofuMock's plans.
+export function acceptedPlans(name: string, options: { withPath: boolean; publish?: boolean }): unknown[][] {
+  const module = `module.repository["${name}"]`;
+  const change = (address: string, actions: string[], fields: Record<string, unknown>) =>
+    ({ address, mode: 'managed', change: { actions, before: null, after: {}, ...fields } });
+  const main = { name: 'Main', repository: name, target: 'branch', rules: [{ deletion: true, non_fast_forward: true }] };
+  const create = [
+    change(`${module}.github_repository.this`, ['create'], { after: { name } }),
+    change(`${module}.github_repository_ruleset.main`, ['create'], { after: { ...main, enforcement: options.withPath ? 'disabled' : 'active' } }),
+    ...(options.publish ? [
+      change(`${module}.github_repository_environment.release[0]`, ['create'], { after: { repository: name, environment: 'release' } }),
+      change(`${module}.github_repository_environment_deployment_policy.release_branch[0]`, ['create'],
+        { after: { repository: name, environment: 'release', branch_pattern: 'main', tag_pattern: null } }),
+      change(`${module}.github_repository_environment_deployment_policy.release_tag[0]`, ['create'],
+        { after: { repository: name, environment: 'release', branch_pattern: null, tag_pattern: 'v*' } }),
+    ] : []),
+  ];
+  if (!options.withPath) return [create];
+  const activate = [change(`${module}.github_repository_ruleset.main`, ['update'], {
+    before: { ...main, id: '123', enforcement: 'disabled' },
+    after: { ...main, id: '123', enforcement: 'active' },
+    after_unknown: { id: false, rules: [{ deletion: false }] },
+  })];
+  return [create, activate];
 }

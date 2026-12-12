@@ -9,6 +9,10 @@
 // 4. Runs new-repository.ts with the path, which creates the repository with the standard
 //    settings, pushes main, and switches the Main ruleset on.
 //
+// Unless --local-only, it runs only on the state host's primary checkout, holds
+// .adoption/run.lock from before step 1 to the end, and refuses while any adoption is not
+// complete (AdoptionPending).
+//
 // Without --language the implementation language stays undecided: the common files are
 // written without any commands, and no starter or validation runs. Add the language
 // later with add-project-language.ts.
@@ -27,18 +31,22 @@
 
 import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
+import { assertNoAdoptionPending } from './adopt-repository.ts';
 import type { Context } from './lib/context.ts';
 import { defaultContext } from './lib/context.ts';
 import { choiceOption, listOption, parseOptions, requiredOption } from './lib/options.ts';
+import { definitionPath, owners } from './lib/owners.ts';
 import { formatCommand } from './lib/process.ts';
 import {
   assertCommandAvailable, assertName, buildCodeGraph, createInitialCommit, createProjectStructure, initializeProjectGit,
   languageCommands, languages, runLanguageStarter, testProjectCommand, writeAdr, writeAgentsInstructions,
   writeArchitecture, writeClaudeInstructions, writeEnvExample, writeGitattributes, writeGitignore, writeReadme,
 } from './lib/project.ts';
-import type { Language } from './lib/project.ts';
+import type { Commands, Language } from './lib/project.ts';
+import { acquireRunLock, defaultMachine } from './lib/run-lock.ts';
+import type { Machine, RunLock } from './lib/run-lock.ts';
 import { isMain, main } from './lib/runtime.ts';
-import { createRepository } from './new-repository.ts';
+import { createRepositoryLocked } from './new-repository.ts';
 
 export const clients = ['both', 'claude-code', 'codex'] as const;
 export type Client = (typeof clients)[number];
@@ -70,11 +78,12 @@ export interface ProjectOptions {
   publish?: boolean;
 }
 
-export function createProject(options: ProjectOptions, ctx: Context): void {
-  const { name, language, client = 'both', localOnly = false, planOnly = false } = options;
+export function createProject(options: ProjectOptions, ctx: Context, machine: Machine = defaultMachine()): void {
+  const { name, language, localOnly = false } = options;
   const { root, log } = ctx;
   assertName(name);
   const commands = language ? languageCommands(language) : undefined;
+  let lock: RunLock | undefined;
 
   // Everything that can stop the run is checked before anything is written.
   assertCommandAvailable('git', 'Install Git and make sure it is on PATH.', ctx.env);
@@ -89,10 +98,26 @@ export function createProject(options: ProjectOptions, ctx: Context): void {
     if (!passphrase || passphrase.length < 16) {
       throw new Error('Set TF_VAR_state_passphrase (16+ characters) before running, or pass --local-only.');
     }
-    if (existsSync(join(root, 'repositories', `${name}.yaml`))) {
-      throw new Error(`repositories/${name}.yaml already exists; ${name} is already managed here.`);
+    for (const owner of owners) {
+      if (existsSync(definitionPath(root, owner, name))) {
+        throw new Error(`repositories/${owner}/${name}.yaml already exists; ${name} is already managed here.`);
+      }
     }
+    // Held to the end: the scaffold is written only once this run may change the state.
+    lock = acquireRunLock(root, 'new-project', machine, log);
   }
+
+  try {
+    if (!localOnly) assertNoAdoptionPending(root);
+    scaffoldAndCreate(options, ctx, path, commands);
+  } finally {
+    lock?.release();
+  }
+}
+
+function scaffoldAndCreate(options: ProjectOptions, ctx: Context, path: string, commands: Commands | undefined): void {
+  const { name, language, client = 'both', localOnly = false, planOnly = false } = options;
+  const { log } = ctx;
 
   log.step(`Scaffolding ${name} (${language ?? 'language deferred'}) in ${path}`);
   mkdirSync(path, { recursive: true });
@@ -135,7 +160,7 @@ export function createProject(options: ProjectOptions, ctx: Context): void {
     return;
   }
 
-  createRepository({
+  createRepositoryLocked({
     name,
     description: options.description,
     visibility: options.visibility,

@@ -15,11 +15,9 @@ export function moduleAddress(owner: Owner, name: string): string {
   return owner === 'The-Running-Dev' ? `module.repository["${name}"]` : `module.organization_repository["${name}"]`;
 }
 
-// S1 keeps repositories/ flat: only The-Running-Dev is adopted, and the per-owner folders
-// arrive with the second owner.
+// I7: each owner's definitions live in its own folder, and a name is in one of them only.
 export function definitionPath(root: string, owner: Owner, name: string): string {
-  if (owner !== 'The-Running-Dev') fail('InvalidOption', `S1 adopts under The-Running-Dev only; got ${owner}.`);
-  return join(root, 'repositories', `${name}.yaml`);
+  return join(root, 'repositories', owner, `${name}.yaml`);
 }
 
 export interface Exclusion {

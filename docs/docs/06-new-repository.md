@@ -5,7 +5,7 @@ description: Reference for scripts/new-repository.ts, which writes a definition,
 
 # Create a repository
 
-`scripts/new-repository.ts` adds one repository to the configuration. It writes `repositories/<name>.yaml`, plans the whole configuration, checks the plan, and applies it. [`new-project.ts`](05-new-project.md) calls it to publish a new scaffold; use it on its own for a repository without a scaffold, or for a project that already exists locally.
+`scripts/new-repository.ts` adds one repository to the configuration, under The-Running-Dev. It writes `repositories/The-Running-Dev/<name>.yaml`, plans the whole configuration, checks the plan, and applies it. [`new-project.ts`](05-new-project.md) calls it to publish a new scaffold; use it on its own for a repository without a scaffold, or for a project that already exists locally.
 
 ```bash
 node scripts/new-repository.ts --name SubZeroDev.Thing --description 'Does a thing' --topics typescript,tooling
@@ -23,17 +23,21 @@ node scripts/new-repository.ts --name SubZeroDev.Thing --description 'Does a thi
 | `--path` | None | An existing local repository whose `main` branch becomes the initial history. |
 | `--publish` | Off | Add the `release` environment for nuget.org trusted publishing, and print the nuget.org policy to create. See [Publish to nuget.org](#publish-to-nugetorg). |
 | `--plan-only` | Off | Show the plan and stop. Nothing is applied, and the definition is put back as it was. |
-| `--force` | Off | Overwrite an existing definition, and allow a plan that destroys or replaces resources. |
-| `--target-scoped` | Off | Allow only this repository's creation and ruleset activation in each plan. See [Plan guards](08-plan-guards.md). |
+| `--force` | Off | Overwrite an existing definition. It cannot bypass the plan guards. |
+| `--target-scoped` | Off | Accepted for callers that pass it. Every plan is target-scoped; see [Plan guards](08-plan-guards.md). |
 | `--capabilities` | Off | Print `{"targetScoped":true}` and exit, without doing anything else. |
 
 ## Before it plans
 
 The script refuses to start unless:
 
+- it runs in the primary checkout of the state host, the machine named in `.adoption/host.json`;
+- no other run holds `.adoption/run.lock`, which it then holds until it ends;
+- every adoption in `config/adoptions.json` is complete;
 - `TF_VAR_state_passphrase` is set and at least 16 characters long;
 - a token is available, from `GITHUB_TOKEN` or else `gh auth token`;
-- `repositories/<name>.yaml` does not exist yet, or `--force` is given;
+- the name is not defined under AbsoluteZeroDev;
+- `repositories/The-Running-Dev/<name>.yaml` does not exist yet, or `--force` is given;
 - with `--path`, the folder exists, has a local `main` branch, and has no `origin` remote.
 
 The token is added to the environment of `tofu` only.
@@ -45,7 +49,7 @@ Without `--path`, the script:
 1. writes the definition;
 2. runs `tofu init`;
 3. saves a plan to `new-repository.tfplan` and reads it back with `tofu show -json`;
-4. refuses the plan if it deletes or replaces anything, unless `--force` is given;
+4. refuses the plan unless its only changes are this repository's creates; see [Plan guards](08-plan-guards.md);
 5. applies that saved plan, so what is applied is exactly what was checked;
 6. deletes the plan file, whether or not the apply succeeded.
 
@@ -84,7 +88,7 @@ Workflow file:    dotnet.yml
 Environment:      release
 ```
 
-The owner is `TF_VAR_owner` when it is set. nuget.org has no API for these policies, so this one step stays manual. Nothing is printed with `--plan-only`.
+The owner is always The-Running-Dev. nuget.org has no API for these policies, so this one step stays manual. Nothing is printed with `--plan-only`.
 
 These are the conventions for every new repository: the caller workflow is `.github/workflows/dotnet.yml`, which calls the shared `The-Running-Dev/GitHub-ActionTemplates/.github/workflows/dotnet.yml@v2`; the environment is `release`; and the package owner is the `therunningdev` profile. A nuget.org policy names the caller workflow, not the shared one, so a repository that names its caller differently needs a policy with that name. Existing repositories keep their own policies. The C# starter of `new-project.ts --publish` writes a caller that matches; see [Generated projects](11-generated-projects.md#c).
 
@@ -101,9 +105,13 @@ A refusal prints one line on stderr and exits with code 1.
 | `Set TF_VAR_state_passphrase (16+ characters) before running.` | The passphrase is missing or too short. |
 | ``GITHUB_TOKEN is not set and `gh auth token` failed.`` | No token is available. Run `gh auth login`. |
 | `<definition> already exists. Edit it and run tofu apply, or re-run with --force to overwrite.` | The repository is already managed. |
+| `repositories/AbsoluteZeroDev/<name>.yaml already exists; a name has one owner.` | The name is managed under the other owner. |
+| `AdoptionPending: adoptions not complete: <owner/name,…>; run adopt:apply first.` | An adoption is prepared but not applied. |
+| `RunLocked: <command> (pid <n>) holds …` | Another run holds `.adoption/run.lock`. |
+| `NotPrimaryCheckout: …`, `WrongHost: …` or `StateRolledBack: …` | The script runs outside the state host's primary checkout, or the state is older than the last run left it. See [Day-to-day operations](10-operations.md#bring-an-existing-repository-under-management). |
 | `<path> has no local main branch to push.` | The folder has no `main`. |
 | `<path> already has an origin remote; …` | The folder is already connected to a remote. |
-| `Plan destroys or replaces: <addresses>. Re-run with --force if that is intended.` | The plan would delete or replace a resource. |
+| `Target-scoped <phase> plan refuses change at <address>.` | The plan changes something other than this repository. |
 | `tofu <command> failed with exit code <n>.` | OpenTofu failed; its own output is shown above the message. |
 
 A failure after an apply has started is not rolled back. Check the repository on GitHub, and the state with `tofu plan`, before trying again.

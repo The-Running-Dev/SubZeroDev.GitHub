@@ -87,7 +87,7 @@ variable "publish" {
 }
 
 variable "release_reviewer" {
-  description = "GitHub login whose approval the release environment requires. Only used with publish on a public repository."
+  description = "GitHub user login whose approval the release environment requires. Only used with publish on a public repository."
   type        = string
-  default     = null
+  nullable    = false
 }

@@ -4,8 +4,9 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { hostname } from 'node:os';
+import { dirname, join } from 'node:path';
 import { describe, test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { createRepository } from '../scripts/new-repository.ts';
@@ -25,9 +26,11 @@ function setup(t: TestContext, options: { cloneUrl?: string; env?: NodeJS.Proces
     env: testEnv(options.env ?? { TF_VAR_state_passphrase: passphrase, GITHUB_TOKEN: token }),
     run: runner,
   });
-  const definition = join(root, 'repositories', `${name}.yaml`);
+  const definition = join(root, 'repositories', 'The-Running-Dev', `${name}.yaml`);
   const planFile = join(root, 'new-repository.tfplan');
   const create = (options: Partial<RepositoryOptions> = {}) => createRepository({ name, ...options }, ctx);
+  // The guard is always on, so each plan is one it accepts unless a test sets its own.
+  mock.plans = [creationPlan(false)];
   return { root, mock, ctx, definition, planFile, create };
 }
 
@@ -39,6 +42,7 @@ function setupWithPath(t: TestContext, cloneUrl?: string) {
   createGitRepository(local, { commit: true });
   createGitRepository(remote, { bare: true });
   if (!cloneUrl) context.mock.cloneUrl = remote;
+  context.mock.plans = [creationPlan(true), activationPlan()];
   return { ...context, local, remote };
 }
 
@@ -67,9 +71,9 @@ const tagPolicyAddress = `module.repository["${name}"].github_repository_environ
 
 // The Create plan with --path and --publish: the repository, its ruleset, and the release
 // environment with its main and v* deployment policies.
-function publishPlan() {
+function publishPlan(withPath = true) {
   return [
-    ...creationPlan(true),
+    ...creationPlan(withPath),
     change(environmentAddress, ['create'], { after: { repository: name, environment: 'release' } }),
     change(branchPolicyAddress, ['create'], { after: { repository: name, environment: 'release', branch_pattern: 'main', tag_pattern: null } }),
     change(tagPolicyAddress, ['create'], { after: { repository: name, environment: 'release', branch_pattern: null, tag_pattern: 'v*' } }),
@@ -118,7 +122,8 @@ describe('createRepository YAML', () => {
   });
 
   test('writes publish: true with --publish', (t) => {
-    const { create, definition } = setup(t);
+    const { create, mock, definition } = setup(t);
+    mock.plans = [publishPlan(false)];
     create({ publish: true });
     assert.equal(readFileSync(definition, 'utf8'), "description: ''\nvisibility: public\npublish: true\n");
   });
@@ -167,25 +172,21 @@ describe('createRepository plan and apply', () => {
 
   test('refuses a plan that destroys or replaces, and applies nothing', (t) => {
     const { create, mock } = setup(t);
-    mock.resourceChanges = [change('module.repository["Other"].github_repository.this', ['delete', 'create'])];
+    mock.plans = [[...creationPlan(false), change('module.repository["Other"].github_repository.this', ['delete', 'create'])]];
     assert.throws(() => create(), /destroys or replaces: module\.repository\["Other"\]\.github_repository\.this.*--force/);
     assert.ok(!mock.commands().includes('apply'));
   });
 
-  test('applies a destructive plan with force', (t) => {
+  test('refuses a destructive plan even with force, as the guard is always on', (t) => {
     const { create, mock } = setup(t);
-    mock.resourceChanges = [change('module.repository["Other"].github_repository.this', ['delete', 'create'])];
-    create({ force: true });
-    assert.ok(mock.commands().includes('apply'));
+    mock.plans = [[...creationPlan(false), change('module.repository["Other"].github_repository.this', ['delete', 'create'])]];
+    assert.throws(() => create({ force: true }), /Target-scoped Create plan refuses change at module\.repository\["Other"\]/);
+    assert.ok(!mock.commands().includes('apply'));
   });
 
-  test('applies create, update and no-op changes', (t) => {
+  test('applies its own creates and passes over no-op changes', (t) => {
     const { create, mock } = setup(t);
-    mock.resourceChanges = [
-      change(repositoryAddress, ['create']),
-      change('module.repository["Other"].github_repository.this', ['update']),
-      change('module.repository["Third"].github_repository.this', ['no-op']),
-    ];
+    mock.plans = [[...creationPlan(false), change('module.repository["Third"].github_repository.this', ['no-op'])]];
     create();
     assert.ok(mock.commands().includes('apply'));
   });
@@ -194,7 +195,7 @@ describe('createRepository plan and apply', () => {
     test(`reports a failing tofu ${subcommand} and leaves no plan file`, (t) => {
       const { create, mock, planFile } = setup(t);
       mock.exitCodes[subcommand] = 1;
-      assert.throws(() => create(), { message: `tofu ${subcommand} failed with exit code 1.` });
+      assert.throws(() => create(), new RegExp(`^Error: Target-scoped setup stopped: tofu ${subcommand} failed with exit code 1\\.`));
       assert.ok(!existsSync(planFile));
     });
   }
@@ -217,7 +218,7 @@ describe('createRepository --plan-only', () => {
 
   test('still refuses a destructive plan, and still cleans up', (t) => {
     const { create, mock, definition } = setup(t);
-    mock.resourceChanges = [change('module.repository["Other"].github_repository.this', ['delete'])];
+    mock.plans = [[...creationPlan(false), change('module.repository["Other"].github_repository.this', ['delete'])]];
     assert.throws(() => create({ planOnly: true }), /destroys or replaces/);
     assert.ok(!existsSync(definition));
   });
@@ -359,11 +360,12 @@ describe('createRepository --target-scoped', () => {
     assert.match(output, /trusted publishing policy .* as therunningdev:\n +Repository owner: +The-Running-Dev\n +Repository: +Example\.Repository\n +Workflow file: +dotnet\.yml\n +Environment: +release/);
   });
 
-  test('with --publish names TF_VAR_owner as the policy owner', (t) => {
+  test('with --publish names The-Running-Dev as the policy owner, whatever TF_VAR_owner says', (t) => {
     const { create, mock, ctx } = setup(t, { env: { TF_VAR_state_passphrase: passphrase, GITHUB_TOKEN: token, TF_VAR_owner: 'Someone-Else' } });
-    mock.plans = [creationPlan(false)];
+    mock.plans = [publishPlan(false)];
     create({ publish: true });
-    assert.match((ctx.log as unknown as { text(): string }).text(), /Repository owner: +Someone-Else/);
+    assert.match((ctx.log as unknown as { text(): string }).text(), /Repository owner: +The-Running-Dev/);
+    assert.ok(mock.calls.every((call) => !call.args.join(' ').includes('Someone-Else')));
   });
 
   test('with --publish and --plan-only prints no nuget.org policy', (t) => {
@@ -499,6 +501,116 @@ describe('createRepository --target-scoped', () => {
       /Creation apply did not complete and may have partially changed remote resources\./);
     assert.ok(existsSync(definition));
     assert.equal(git(local, 'remote'), '');
+  });
+});
+
+describe('createRepository on the state host (S2.6, S2.7, S2.10)', () => {
+  const writeJson = (path: string, value: unknown) => {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, `${JSON.stringify(value)}\n`);
+  };
+  const record = (recordName: string) => ({
+    owner: 'AbsoluteZeroDev', name: recordName, id: 1, main_ruleset_id: null, previous_ruleset_ids: [],
+    checks: [], pins: {}, reductions: [], initialise_main: false,
+  });
+  const progress = (phase: string) => ({ phase, at: '2026-12-12T00:00:00Z', state_serial: 1 });
+
+  test('pushes to its own http_clone_url from an output keyed by name, with each owner (S2.6)', (t) => {
+    const { create, ctx, local, remote } = setupWithPath(t);
+    const run = ctx.run;
+    ctx.run = (command, args, options) => command === 'tofu' && args.includes('output')
+      ? {
+        code: 0, stderr: '', found: true,
+        stdout: JSON.stringify({
+          'SubZeroDev.Infra': { owner: 'AbsoluteZeroDev', http_clone_url: 'https://github.com/AbsoluteZeroDev/SubZeroDev.Infra.git' },
+          [name]: { owner: 'The-Running-Dev', http_clone_url: remote },
+        }),
+      }
+      : run(command, args, options);
+    create({ path: local });
+    assert.equal(git(local, 'remote', 'get-url', 'origin'), remote);
+    assert.equal(git(remote, 'rev-parse', 'refs/heads/main'), git(local, 'rev-parse', 'HEAD'));
+  });
+
+  test('with --plan-only plans with repositories/The-Running-Dev/<name>.yaml through the guard (S2.7)', (t) => {
+    const { create, ctx, mock, root, definition } = setup(t);
+    const run = ctx.run;
+    let planned: string | undefined;
+    ctx.run = (command, args, options) => {
+      if (command === 'tofu' && args.includes('plan')) planned = readFileSync(definition, 'utf8');
+      return run(command, args, options);
+    };
+    create({ planOnly: true, description: 'x' });
+    assert.equal(definition, join(root, 'repositories', 'The-Running-Dev', `${name}.yaml`));
+    assert.equal(planned, "description: 'x'\nvisibility: public\n");
+    assert.deepEqual(mock.commands(), ['init', 'plan', 'show']);
+    assert.ok(!existsSync(definition));
+    assert.ok(!existsSync(join(root, '.adoption', 'run.lock')));
+  });
+
+  test('with --plan-only still refuses a plan the guard does not accept (S2.7)', (t) => {
+    const { create, mock } = setup(t);
+    mock.plans = [[...creationPlan(false), change('module.organization_repository["SubZeroDev.Infra"].github_repository.this', ['update'])]];
+    assert.throws(() => create({ planOnly: true }), /Target-scoped Create plan refuses change at module\.organization_repository/);
+  });
+
+  test('exits RunLocked while another run holds .adoption/run.lock, and calls no tofu (S2.7)', (t) => {
+    const { create, mock, root, definition } = setup(t);
+    const lock = { pid: process.pid, host: hostname(), command: 'adopt:apply', started_at: '2026-12-12T00:00:00Z', token: 'other' };
+    writeJson(join(root, '.adoption', 'run.lock'), lock);
+    assert.throws(() => create({ planOnly: true }), /^AdoptionError: RunLocked: adopt:apply \(pid \d+\) holds \.adoption\/run\.lock/);
+    assert.deepEqual(mock.calls, []);
+    assert.ok(!existsSync(definition));
+    assert.deepEqual(JSON.parse(readFileSync(join(root, '.adoption', 'run.lock'), 'utf8')), lock);
+  });
+
+  test('releases the lock after a failed run', (t) => {
+    const { create, mock, root } = setup(t);
+    mock.exitCodes.plan = 1;
+    assert.throws(() => create(), /tofu plan failed/);
+    assert.ok(!existsSync(join(root, '.adoption', 'run.lock')));
+  });
+
+  test('refuses a linked worktree before any plan', (t) => {
+    const { create, mock, root } = setup(t);
+    rmSync(join(root, '.git'), { recursive: true });
+    writeFileSync(join(root, '.git'), 'gitdir: ../primary/.git/worktrees/root\n');
+    assert.throws(() => create(), /^AdoptionError: NotPrimaryCheckout: /);
+    assert.deepEqual(mock.calls, []);
+  });
+
+  test('refuses with AdoptionPending while a record is not complete, before any plan (S2.10)', (t) => {
+    const { create, mock, root, definition } = setup(t);
+    writeJson(join(root, 'config', 'adoptions.json'), { preexisting: [], adoptions: [record('SubZeroDev.Infra'), record('SubZeroDev.Done')] });
+    writeJson(join(root, '.adoption', 'progress', 'AbsoluteZeroDev', 'SubZeroDev.Infra.json'), progress('verified'));
+    writeJson(join(root, '.adoption', 'progress', 'AbsoluteZeroDev', 'SubZeroDev.Done.json'), progress('complete'));
+    assert.throws(() => create(), { message: 'AdoptionPending: adoptions not complete: AbsoluteZeroDev/SubZeroDev.Infra; run adopt:apply first.' });
+    assert.deepEqual(mock.calls, []);
+    assert.ok(!existsSync(definition));
+    assert.ok(!existsSync(join(root, '.adoption', 'run.lock')));
+  });
+
+  test('refuses with AdoptionPending while a progress file is applying, before any plan (S2.10)', (t) => {
+    const { create, mock, root } = setup(t);
+    writeJson(join(root, '.adoption', 'progress', 'The-Running-Dev', 'SubZeroDev.Stopped.json'), progress('applying'));
+    assert.throws(() => create({ planOnly: true }), /^AdoptionError: AdoptionPending: adoptions not complete: The-Running-Dev\/SubZeroDev\.Stopped;/);
+    assert.deepEqual(mock.calls, []);
+  });
+
+  test('with only complete records plans through the guard (S2.10)', (t) => {
+    const { create, mock, root } = setup(t);
+    writeJson(join(root, 'config', 'adoptions.json'), { preexisting: [], adoptions: [record('SubZeroDev.Infra')] });
+    writeJson(join(root, '.adoption', 'progress', 'AbsoluteZeroDev', 'SubZeroDev.Infra.json'), progress('complete'));
+    create({ planOnly: true });
+    assert.deepEqual(mock.commands(), ['init', 'plan', 'show']);
+  });
+
+  test('refuses a name already defined under AbsoluteZeroDev, before any plan', (t) => {
+    const { create, mock, root, definition } = setup(t);
+    writeJson(join(root, 'repositories', 'AbsoluteZeroDev', `${name}.yaml`), {});
+    assert.throws(() => create(), /repositories\/AbsoluteZeroDev\/Example\.Repository\.yaml already exists; a name has one owner\./);
+    assert.deepEqual(mock.calls, []);
+    assert.ok(!existsSync(definition));
   });
 });
 

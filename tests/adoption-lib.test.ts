@@ -369,6 +369,19 @@ describe('plan guard (I5)', () => {
     throwsCode(() => guard([{ address: 'github_team.x', change: { actions: ['create'] } }]), 'PlanRefused', /outside the selected adoptions/);
   });
 
+  test('checks an AbsoluteZeroDev import at its own module address, naming both ids (S2.12)', () => {
+    const infra: AdoptionRecord = { ...record, owner: 'AbsoluteZeroDev', name: 'SubZeroDev.Infra', id: 202, main_ruleset_id: 88 };
+    const address = 'module.organization_repository["SubZeroDev.Infra"].github_repository.this';
+    const records = [infra];
+    const azd = (resource_changes: Plan['resource_changes']) => assertAdoptionPlan({ resource_changes }, records, new Map([['SubZeroDev.Infra', baseline]]));
+    azd([{ address, change: { actions: ['no-op'], importing: { id: 'SubZeroDev.Infra' }, after: { repo_id: 202 } } }]);
+    throwsCode(() => azd([{ address, change: { actions: ['no-op'], importing: { id: 'SubZeroDev.Infra' }, after: { repo_id: 999 } } }]),
+      'PlanRefused', /imports SubZeroDev\.Infra with id 999, not SubZeroDev\.Infra with id 202/);
+    // The The-Running-Dev address for an AbsoluteZeroDev record is outside the adoption.
+    throwsCode(() => azd([{ address: repositoryAddress('SubZeroDev.Infra'), change: { actions: ['no-op'], importing: { id: 'SubZeroDev.Infra' }, after: { repo_id: 202 } } }]),
+      'PlanRefused', /outside the selected adoptions/);
+  });
+
   test('refuses a repository import of another name or id, or another id in state', () => {
     throwsCode(() => guard([{ address: repositoryAddress(name), change: { actions: ['no-op'], importing: { id: 'Other' }, after: { repo_id: 101 } } }]), 'PlanRefused', /imports Other/);
     throwsCode(() => guard([{ address: repositoryAddress(name), change: { actions: ['update'], after: { repo_id: 5 } } }]), 'PlanRefused', /imports nothing with id 5/);

@@ -1,11 +1,11 @@
 ---
 title: Repository definitions
-description: The repositories/<name>.yaml format, every key, its default, and how the scripts write it.
+description: The repositories/<owner>/<name>.yaml format, every key, its default, and how the scripts write it.
 ---
 
 # Repository definitions
 
-Each managed repository is one file, `repositories/<name>.yaml`. The file name, without `.yaml`, is the repository name on GitHub. `main.tf` reads every `*.yaml` file in the folder, so adding a file adds a repository and removing one archives it.
+Each managed repository is one file, `repositories/<owner>/<name>.yaml`, where the owner folder is `The-Running-Dev` or `AbsoluteZeroDev`. The folder names the account that owns the repository, and the file name, without `.yaml`, is the repository name on GitHub. `main.tf` reads every `*.yaml` file in both folders, so adding a file adds a repository and removing one archives it. A name may appear under one owner only.
 
 ## Format
 
