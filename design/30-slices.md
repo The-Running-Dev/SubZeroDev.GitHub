@@ -37,8 +37,7 @@ state. "Fixture" means a fake runner or mocked-provider test, with no GitHub wri
 5. **S6** — the converge check and docs.
 
 ## S1 — Adopt one public repository end to end
-Status: todo
-Blocked by: a separate execution assignment and the operator's `TF_VAR_state_passphrase`, for the live criteria S1.3, S1.4, S1.8, S1.9, S1.11, S1.21 (live check) and S1.32. Everything else is built and tested (D16).
+Status: done
 Delivers: I can bring one existing public repository that has its own `Main` ruleset and
 classic protection under management with a prepare command, a reviewed pull request and an
 apply command, keeping its required checks and its stricter settings, and never leaving its
@@ -73,19 +72,29 @@ Acceptance:
   - S1.3 The YAML's `required_checks` is exactly `docs / Build` and `engine / Result`, each
     with `integration_id: 15368`. Its `description`, `visibility` and `topics` equal
     GitHub's values before the run.
+
+    Observed 2026-12-12: true; the prepare is pull request #79.
   - S1.4 After `adopt:apply`, three reads hold:
     - `verifyMainRules` returns `Verified`;
     - `GET /repos/The-Running-Dev/SubZeroDev.GameEngine/branches/main/protection` returns
       404 "Branch not protected";
     - `GET .../rules/branches/main` lists the `Main` ruleset's id with the same two checks.
+
+    Observed 2026-12-12: `Verified`; the protection read returns 404 "Branch not
+    protected"; the rules for `main` are ruleset 19779713's `deletion`, `non_fast_forward`,
+    `pull_request` and `required_status_checks` with the two checks.
   - S1.6 Unit tests with a fake runner:
     - a plan containing a `delete` is refused with `PlanRefused`, and no apply is invoked;
     - so is a plan containing a replace;
     - so is a plan with any change at an address outside the selected records;
     - a `Mismatch` from `verifyMainRules` leaves `removeClassicProtection` uncalled.
   - S1.8 After the run, `tofu plan` from `main` reports no changes.
+
+    Observed 2026-12-12: "No changes", exit code 0 with `-detailed-exitcode`.
   - S1.9 U4 is decided from S1.11's real plan, and the decision is recorded in
     `design/90-decisions.md`.
+
+    Observed 2026-12-12: D18.
   - S1.11 `adopt:prepare -- --owner The-Running-Dev --name SubZeroDev.GameEngine` on a
     branch:
     - writes the snapshot under `.adoption/`, the YAML, and the adoption record with the
@@ -94,12 +103,20 @@ Acceptance:
       passes `assertAdoptionPlan`;
     - leaves `tofu state list` and GitHub unchanged;
     - leaves classic protection in place.
+
+    Observed 2026-12-12: `Plan: 2 to import, 0 to add, 1 to change, 0 to destroy.`; the
+    change is `allow_merge_commit` false → true (D18); the state held no GameEngine address
+    until apply.
   - S1.13 Apply from a branch and after a stop:
     - `adopt:apply` on the branch exits `NotOnMain`;
     - after the pull request merges, it runs from `origin/main`;
     - in a unit test, an apply stopped after the tofu apply and before classic removal is
       completed by a second `adopt:apply` (verify and removal);
     - a third `adopt:apply` reports `AlreadyAdopted`.
+
+    Observed 2026-12-12: the apply from `origin/main` imported both resources, verified
+    and removed classic protection; the next run reported "already adopted". On a branch
+    one commit ahead of `origin/main`, `adopt:apply` exits `NotOnMain`.
   - S1.15 Unit tests for `unionChecks`:
     - classic `app_id` null and `-1` become unpinned;
     - `[a@1, b@1]` ∪ `[b@1, c]` is `[a@1, b@1, c]`;
@@ -125,6 +142,8 @@ Acceptance:
     Observed 2026-12-12:
     - classic protection has strict true;
     - the `Main` ruleset has strict true and allows only squash and rebase.
+
+    After apply, the live `Main` ruleset has strict true and allows only squash and rebase.
   - S1.22 Unit tests for `assertAdoptionPlan`:
     - an import whose imported id differs from the record's id → `PlanRefused`;
     - a planned `Main` ruleset weaker than the snapshot's effective protection →
@@ -220,14 +239,7 @@ Acceptance:
       reduction;
     - an added bypass actor, admins no longer bound, and a widened merge-method set are
       each reported as a weakening.
-  - S1.32 *(pass-2 F10, disposable repository; implementation-dependent)* In a disposable
-    repository under The-Running-Dev, three cases:
-    - deleting the managed `Main` ruleset leads the converge check to report
-      `BindingLost`, and `adopt:apply` creates a new one;
-    - recreating a `Main` ruleset with a new id, then `adopt:rebind`, records old → new in
-      `previous_ruleset_ids` and leaves `checks` unchanged; after merge, `adopt:apply`
-      imports the new id and verifies;
-    - a plain `tofu plan` never imports in any of these states.
+  - S1.32 Moved to S6 as S6.9 (D19): its first case needs S6's converge check.
   - S1.33 *(pass-2 F1, first half)* Each of `GITHUB_OWNER`, `GITHUB_ORGANIZATION`,
     `GITHUB_BASE_URL`, `GH_HOST`, `GH_ENTERPRISE_TOKEN` and `GITHUB_ENTERPRISE_TOKEN` makes
     every adopt command exit `ProviderEnvironment` before any `tofu` or `gh` process
@@ -550,5 +562,13 @@ Acceptance:
       `PreexistingIncomplete` naming it;
     - a new YAML with no record → `RecordMissing`;
     - a name in both `preexisting` and `adoptions` → `Uncategorised`.
+  - S6.9 *(was S1.32, pass-2 F10, D19; disposable repository)* In a disposable
+    repository under The-Running-Dev, three cases:
+    - deleting the managed `Main` ruleset leads `check:adoption` to report
+      `BindingLost`, and `adopt:apply` creates a new one;
+    - recreating a `Main` ruleset with a new id, then `adopt:rebind`, records old → new in
+      `previous_ruleset_ids` and leaves `checks` unchanged; after merge, `adopt:apply`
+      imports the new id and verifies;
+    - a plain `tofu plan` never imports in any of these states.
 Out of scope: scheduling the check in CI (the state is local), an owner option for
 `new-repository` / `new-project`.
