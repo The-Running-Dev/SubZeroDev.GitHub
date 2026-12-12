@@ -345,6 +345,8 @@ Out of scope: transfers, adopting other AbsoluteZeroDev repositories, an owner o
 
 ## S3 — Move the private repositories to AbsoluteZeroDev and adopt them
 Status: todo
+Blocked by: a separate execution assignment for the live criteria (S3.18): the four transfers and S3.14, then the adoptions under AbsoluteZeroDev with S3.4 and S3.5, which write `repositories/AbsoluteZeroDev/` and `config/adoptions.json`. Everything else is built and tested.
+Built 2026-12-12: S3.2, S3.12, S3.13, S3.15, S3.16 and S3.17 pass in fixtures (`tests/transfer-repository.test.ts`, and the branchless cases in `tests/adopt-repository.test.ts`). S3.11 ran live and read-only: `config/transfers.json` lists FileManager (1437093359), Settings (1489937543), Notes (1433633979) and Presentation (1482139086), from The-Running-Dev to AbsoluteZeroDev, each with an empty `accept`. The S3.15 fixture found that a `main` another writer pushed after prepare passed as the run's own first commit; `adopt:apply` now writes `applying` before that commit and treats a new `main` as its own only from then on.
 Delivers: My four private repositories end up in the organization, where rulesets work on
 private repositories. A durable record shows where each move stands and anything it
 changed, and they are managed with the same standard as the rest.

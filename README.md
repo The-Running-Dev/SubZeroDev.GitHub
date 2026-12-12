@@ -160,6 +160,8 @@ npm run adopt:prepare -- --owner AbsoluteZeroDev --name SubZeroDev.Infra
 
 After that pull request merges, `npm run adopt:apply` on the state host imports the repository and its `Main` ruleset, verifies `Main`, and only then removes classic branch protection. [Day-to-day operations](https://the-running-dev.github.io/SubZeroDev.GitHub/operations) covers reductions, pins, `adopt:rebind` and `adopt:takeover`.
 
+A private repository of The-Running-Dev moves to AbsoluteZeroDev first, where rulesets work on private repositories. `transfer:prepare` writes its entry in `config/transfers.json` on a branch; after that merges, `npm run transfer -- --name <name>` at a terminal checks the name is free, snapshots what the move could lose, asks for the repository id, sends the request and compares the result. [Day-to-day operations](https://the-running-dev.github.io/SubZeroDev.GitHub/operations) covers the refusals and `accept`.
+
 ## Test
 
 ```bash

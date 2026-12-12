@@ -34,6 +34,7 @@ Run `npm ci` once first. The scripts run TypeScript directly, so there is no bui
 | `tests/new-project.test.ts` | `new-project.ts` end to end, in throwaway folders. |
 | `tests/new-repository.test.ts` | `new-repository.ts`, its plan guards and the publish flow, against the `tofu` stand-in and a local bare `origin`. |
 | `tests/adopt-repository.test.ts`, `tests/adoption-lib.test.ts` | The adopt commands and their libraries against a faked GitHub and `tofu`: the refusals, the plan guard for imports, the run lock and the state host. |
+| `tests/transfer-repository.test.ts` | The transfer commands against the same fakes: approval from `origin/main`, the vacancy proof, the snapshot and its risks, the operator's confirmation, and resuming a stopped transfer. No request leaves the test. |
 | `tests/canary.test.ts` | Each provider canary in `main.tf` resolves under its owner with its id, and returns 404 under the other owner. It reads two public repositories from the GitHub API, with `GITHUB_TOKEN` when set. |
 | `tests/add-project-language.test.ts` | Planning, conflicts and idempotence of `add-project-language.ts`. |
 | `tests/check-typescript-hold.test.ts` | `check-typescript-hold.ts` with the npm registry faked: reading the hold, the version ranges, and where the failure says the hold moves. |

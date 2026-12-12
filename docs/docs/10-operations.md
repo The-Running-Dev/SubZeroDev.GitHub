@@ -73,6 +73,35 @@ A repository with no commits gets a first commit on `main`. When `Main` does not
 
 **State host.** Only the host named in `.adoption/host.json` runs the adopt commands, `new-repository.ts` and `new-project.ts`, one at a time under `.adoption/run.lock`. After losing that host, run `npm run adopt:takeover -- --from <old host>` at a terminal on the new one (`--from none` the first time). It moves the old lock and host file to `.adoption/quarantine/`. If a run reports `StateRolledBack`, or a plan names a record with no `.adoption/progress` file, restore `terraform.tfstate` or that file from Dropbox version history before going on.
 
+## Move a repository to AbsoluteZeroDev
+
+`scripts/transfer-repository.ts` moves a private repository from The-Running-Dev to the organization, where rulesets work on private repositories. Only the source id identifies the repository, and nothing is sent until the operator confirms at a terminal. The design is in `design/10-design.md`.
+
+**Prepare, on a branch.** Read-only on GitHub. Needs `GITHUB_TOKEN` with the `read:packages` scope (`gh auth refresh -s read:packages`):
+
+```bash
+npm run transfer:prepare -- --from The-Running-Dev --to AbsoluteZeroDev --name SubZeroDev.Thing
+```
+
+It writes each repository's entry in `config/transfers.json`: its `source_id`, `from`, `to` and an empty `accept` list. An entry keeps what it already accepts. Merge the file through a pull request: `transfer` reads approval only from `origin/main`.
+
+**Transfer, at a terminal on the state host.** Needs `TF_VAR_state_passphrase` too:
+
+```bash
+npm run transfer -- --name SubZeroDev.Thing
+```
+
+For each name it:
+
+1. refuses one not on the merged list (`NotApproved`, `NotListed`), one already managed (`Managed`), or one whose source now has another id (`IdentityMismatch`);
+2. proves the name is free under the destination: a 404, an active admin token, a full listing without the name, and repository counts that match the listing (`TargetNameTaken`, `VacancyUnproven`);
+3. records a snapshot in `.adoption/transfers/<name>.json`: collaborators, invitations, open issues and pull requests, environments, secret and variable names, deploy keys, webhooks, Pages, packages and OIDC workflows;
+4. refuses a repository that would lose outside collaborators, non-member assignees, packages or OIDC trust, unless its entry's `accept` lists that category (`TransferRisk`);
+5. asks the operator to type the source id, sends the request, and waits for the repository to arrive;
+6. compares the moved repository with the snapshot. Anything missing or changed stops it at phase `loss` (`TransferLoss`) until it is restored, or listed word for word in the entry's `accepted_losses` through a merged pull request.
+
+A stopped run picks up where it stopped and never sends a second request while one is pending. Then adopt the repository under AbsoluteZeroDev as above.
+
 ## Archive a repository
 
 Delete its definition and apply:

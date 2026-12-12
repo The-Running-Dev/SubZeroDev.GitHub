@@ -20,7 +20,9 @@
     "adopt:prepare": "node scripts/adopt-repository.ts prepare",
     "adopt:apply": "node scripts/adopt-repository.ts apply",
     "adopt:rebind": "node scripts/adopt-repository.ts rebind",
-    "adopt:takeover": "node scripts/adopt-repository.ts takeover"
+    "adopt:takeover": "node scripts/adopt-repository.ts takeover",
+    "transfer:prepare": "node scripts/transfer-repository.ts prepare",
+    "transfer": "node scripts/transfer-repository.ts transfer"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",

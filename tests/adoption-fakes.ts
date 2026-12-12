@@ -8,8 +8,8 @@ import type { TestContext } from 'node:test';
 import { protectionFor } from '../scripts/adopt-repository.ts';
 import type { Snapshot } from '../scripts/adopt-repository.ts';
 import type { Context } from '../scripts/lib/context.ts';
-import { readAdoptions } from '../scripts/lib/owners.ts';
-import type { AdoptionRecord } from '../scripts/lib/owners.ts';
+import { moduleAddress, readAdoptions } from '../scripts/lib/owners.ts';
+import type { AdoptionRecord, Owner } from '../scripts/lib/owners.ts';
 import type { ProcessOptions, ProcessResult, Runner } from '../scripts/lib/process.ts';
 import type { RepositoryProtection } from '../scripts/lib/protection.ts';
 import type { RequiredCheck } from '../scripts/lib/github.ts';
@@ -18,6 +18,7 @@ import { memoryLog, tempDir, testEnv } from './helpers.ts';
 import type { MemoryLog } from './helpers.ts';
 
 export const owner = 'The-Running-Dev';
+export const organization = 'AbsoluteZeroDev';
 export const host = 'test-host';
 export const engineChecks = [
   { context: 'docs / Build', app_id: 15368 },
@@ -30,6 +31,26 @@ export interface FakeRepository {
   // GitHub's branch protection body for main, or null for "Branch not protected".
   classic: any;
   noise?: Record<string, unknown>;
+  // The-Running-Dev unless set; a transfer changes it and keeps the old owner in movedFrom,
+  // which GitHub then redirects.
+  owner?: Owner;
+  movedFrom?: Owner;
+  // What the transfer snapshot reads; see transfer-fakes.ts.
+  facts?: RepositoryFacts;
+}
+
+export interface RepositoryFacts {
+  collaborators: Array<{ login: string; role_name: string }>;
+  invitations: Array<{ login: string; permissions: string }>;
+  issues: Array<{ number: number; pull?: boolean; assignees: string[] }>;
+  environments: Array<{ name: string; protection_rules: unknown[]; secrets: string[]; variables: string[] }>;
+  secrets: string[];
+  variables: string[];
+  keys: Array<{ title: string; read_only: boolean }>;
+  hooks: Array<{ url: string; events: string[]; active: boolean }>;
+  pages: Record<string, unknown> | null;
+  packages: Array<{ name: string; package_type: string }>;
+  workflows: Record<string, string>;
 }
 
 export interface FakeRuleset {
@@ -94,6 +115,16 @@ const json = (status: number, body?: unknown, headers: Record<string, string> = 
 
 export class FakeGitHub {
   login = owner;
+  // A transfer runs when its request answers (by default) or after this many reads by id.
+  arrivalPolls = 0;
+  pending = new Map<number, { to: Owner; polls: number }>();
+  // Changes the repository when it arrives, as GitHub may on transfer.
+  onArrival: (repository: FakeRepository) => void = () => {};
+  members = new Set<string>();
+  membership = { role: 'admin', state: 'active' };
+  // Repositories of the organization that tests do not otherwise use.
+  organizationOthers: Array<{ id: number; name: string; private: boolean }> = [];
+  counts: { owned_private_repos?: unknown; public_repos?: unknown } = {};
   repositories = new Map<string, FakeRepository>();
   rulesets = new Map<string, FakeRuleset[]>();
   closed: FakePull[] = [];
@@ -103,6 +134,8 @@ export class FakeGitHub {
   // Replies for `${method} ${path}`, used in order before the world answers.
   replies = new Map<string, Reply[]>();
   calls: string[] = [];
+  // The JSON body of each call, in the order of calls.
+  inputs: unknown[] = [];
   tokens: Array<string | undefined> = [];
   // Runs before each call is answered, to change the world mid-run.
   before: (method: string, path: string) => void = () => {};
@@ -124,6 +157,7 @@ export class FakeGitHub {
     const method = args[args.indexOf('--method') + 1];
     const path = args.at(-1)!;
     this.calls.push(`${method} ${path}`);
+    this.inputs.push(options.input === undefined ? undefined : JSON.parse(options.input));
     this.tokens.push(options.env?.GH_TOKEN);
     this.before(method, path);
     const queued = this.replies.get(`${method} ${path}`);
@@ -134,22 +168,62 @@ export class FakeGitHub {
     return this.answer(method, path, options.input === undefined ? undefined : JSON.parse(options.input));
   }
 
+  organizationRepositories(): Array<{ id: number; name: string; private: boolean }> {
+    return [...[...this.repositories.values()].filter((repository) => repository.owner === organization), ...this.organizationOthers];
+  }
+
+  body(repository: FakeRepository): Record<string, unknown> {
+    const at = repository.owner ?? owner;
+    return {
+      id: repository.id, name: repository.name, full_name: repository.full_name ?? `${at}/${repository.name}`, owner: { login: at },
+      private: repository.private, description: repository.description, homepage: repository.homepage, topics: repository.topics,
+      default_branch: repository.default_branch, archived: false, permissions: { admin: repository.admin, push: true },
+      html_url: `https://github.com/${at}/${repository.name}`, ...repository.noise,
+    };
+  }
+
+  private arrive(repository: FakeRepository, to: Owner): void {
+    repository.movedFrom = repository.owner ?? owner;
+    repository.owner = to;
+    this.pending.delete(repository.id);
+    this.onArrival(repository);
+  }
+
   private answer(method: string, path: string, input: any): ProcessResult {
     if (path === 'user') return json(200, { login: this.login });
+    if (path === `user/memberships/orgs/${organization}`) return json(200, { ...this.membership, organization: { login: organization } });
+    const byId = /^repositories\/(\d+)$/.exec(path);
+    if (byId) {
+      const repository = [...this.repositories.values()].find((entry) => entry.id === Number(byId[1]));
+      if (!repository) return json(404, { message: 'Not Found' });
+      const pending = this.pending.get(repository.id);
+      if (pending && pending.polls-- <= 0) this.arrive(repository, pending.to);
+      return json(200, this.body(repository));
+    }
+    const org = answerOrganization(this, path);
+    if (org) return org;
     const match = /^repos\/([^/]+)\/([^/?]+)(?:\/(.*))?$/.exec(path);
-    const repository = match && match[1] === owner ? this.repositories.get(match[2]) : undefined;
-    if (!match || !repository) return json(404, { message: 'Not Found' });
+    const named = match ? this.repositories.get(match[2]) : undefined;
+    // GitHub answers the old full name of a moved repository with the repository itself.
+    const repository = named && match && (match[1] === (named.owner ?? owner) || match[1] === named.movedFrom) ? named : undefined;
+    if (!match || !repository) {
+      const other = match?.[1] === organization && !match[3] ? this.organizationOthers.find((entry) => entry.name === match[2]) : undefined;
+      return other ? json(200, { ...other, full_name: `${organization}/${other.name}`, owner: { login: organization } }) : json(404, { message: 'Not Found' });
+    }
     const rest = match[3] ?? '';
     const name = repository.name;
     const rulesets = this.rulesets.get(name)!;
-    if (rest === '') {
-      return json(200, {
-        id: repository.id, name, full_name: repository.full_name ?? `${owner}/${name}`, private: repository.private,
-        description: repository.description, homepage: repository.homepage, topics: repository.topics,
-        default_branch: repository.default_branch, archived: false, permissions: { admin: repository.admin, push: true },
-        html_url: `https://github.com/${owner}/${name}`, ...repository.noise,
-      });
+    if (rest === '') return json(200, this.body(repository));
+    if (rest === 'transfer' && method === 'POST') {
+      if (match[1] !== (repository.owner ?? owner)) return json(404, { message: 'Not Found' });
+      if (this.pending.has(repository.id)) {
+        return json(422, { message: 'Validation Failed', errors: [{ message: 'A transfer of this repository is already pending' }] });
+      }
+      this.pending.set(repository.id, { to: input.new_owner, polls: this.arrivalPolls });
+      return json(202, { ...this.body(repository) });
     }
+    const facts = answerFacts(this, repository, rest);
+    if (facts) return facts;
     if (rest === 'git/ref/heads/main') {
       if (repository.main) return json(200, { ref: 'refs/heads/main' });
       return repository.branches.length ? json(404, { message: 'Not Found' }) : json(409, { message: 'Git Repository is empty.' });
@@ -222,7 +296,8 @@ export class FakeTofu {
   }
 }
 
-export interface Git { head: string; origin: string; dirty: string; fetchCode: number; calls: string[][] }
+// files: what `git show <rev>:<path>` prints, keyed by `<rev>:<path>`.
+export interface Git { head: string; origin: string; dirty: string; fetchCode: number; calls: string[][]; files: Map<string, string> }
 
 export interface World {
   root: string;
@@ -233,8 +308,8 @@ export interface World {
   machine: Machine;
 }
 
-export const repositoryAddress = (name: string) => `module.repository["${name}"].github_repository.this`;
-export const rulesetAddress = (name: string) => `module.repository["${name}"].github_repository_ruleset.main`;
+export const repositoryAddress = (name: string, at: Owner = owner) => `${moduleAddress(at, name)}.github_repository.this`;
+export const rulesetAddress = (name: string, at: Owner = owner) => `${moduleAddress(at, name)}.github_repository_ruleset.main`;
 
 export function rulesetAfter(checks: RequiredCheck[], protection: RepositoryProtection): Record<string, unknown> {
   return {
@@ -260,18 +335,18 @@ export function rulesetAfter(checks: RequiredCheck[], protection: RepositoryProt
 // The changes a correct adoption plan holds for one record, given what the state holds.
 export function adoptionChanges(record: AdoptionRecord, protection: RepositoryProtection, state: ReadonlySet<string>, rulesetIds: ReadonlyMap<string, number>): unknown[] {
   const { name } = record;
-  const repositoryInState = state.has(repositoryAddress(name));
-  const rulesetInState = state.has(rulesetAddress(name));
+  const repositoryInState = state.has(repositoryAddress(name, record.owner));
+  const rulesetInState = state.has(rulesetAddress(name, record.owner));
   const after = rulesetAfter(record.checks, protection);
   return [
     repositoryInState
-      ? { address: repositoryAddress(name), mode: 'managed', change: { actions: ['no-op'], before: { repo_id: record.id }, after: { repo_id: record.id } } }
-      : { address: repositoryAddress(name), mode: 'managed', change: { actions: ['update'], importing: { id: name }, before: { repo_id: record.id }, after: { repo_id: record.id } } },
+      ? { address: repositoryAddress(name, record.owner), mode: 'managed', change: { actions: ['no-op'], before: { repo_id: record.id }, after: { repo_id: record.id } } }
+      : { address: repositoryAddress(name, record.owner), mode: 'managed', change: { actions: ['update'], importing: { id: name }, before: { repo_id: record.id }, after: { repo_id: record.id } } },
     rulesetInState
-      ? { address: rulesetAddress(name), mode: 'managed', change: { actions: ['update'], before: { ruleset_id: String(rulesetIds.get(name)) }, after, after_unknown: {} } }
+      ? { address: rulesetAddress(name, record.owner), mode: 'managed', change: { actions: ['update'], before: { ruleset_id: String(rulesetIds.get(name)) }, after, after_unknown: {} } }
       : record.main_ruleset_id === null
-        ? { address: rulesetAddress(name), mode: 'managed', change: { actions: ['create'], before: null, after, after_unknown: { ruleset_id: true } } }
-        : { address: rulesetAddress(name), mode: 'managed', change: { actions: ['update'], importing: { id: `${name}:${record.main_ruleset_id}` }, before: {}, after, after_unknown: {} } },
+        ? { address: rulesetAddress(name, record.owner), mode: 'managed', change: { actions: ['create'], before: null, after, after_unknown: { ruleset_id: true } } }
+        : { address: rulesetAddress(name, record.owner), mode: 'managed', change: { actions: ['update'], importing: { id: `${name}:${record.main_ruleset_id}` }, before: {}, after, after_unknown: {} } },
   ];
 }
 
@@ -333,10 +408,10 @@ export function createWorld(t: TestContext, repositories: Array<[FakeRepository,
   const tofu = new FakeTofu();
   tofu.planFor = (adopt) => adopt.flatMap((name) => {
     const record = readAdoptions(root).adoptions.find((entry) => entry.name === name)!;
-    const snapshot = readJsonFile<Snapshot>(join(root, '.adoption', 'snapshots', owner, `${name}.json`));
+    const snapshot = readJsonFile<Snapshot>(join(root, '.adoption', 'snapshots', record.owner, `${name}.json`));
     return adoptionChanges(record, protectionFor(snapshot.effective_protection, record.reductions), tofu.state, tofu.rulesetIds);
   });
-  const git: Git = { head: 'abc', origin: 'abc', dirty: '', fetchCode: 0, calls: [] };
+  const git: Git = { head: 'abc', origin: 'abc', dirty: '', fetchCode: 0, calls: [], files: new Map() };
 
   const result = (stdout = '', code = 0, stderr = ''): ProcessResult => ({ code, stdout, stderr, found: true });
   const runTofu = (args: string[], options: ProcessOptions): ProcessResult => {
@@ -358,7 +433,7 @@ export function createWorld(t: TestContext, repositories: Array<[FakeRepository,
         for (const change of plan.resource_changes) {
           const name = /\["([^"]+)"\]/.exec(change.address)![1];
           tofu.state.add(change.address);
-          if (change.address !== rulesetAddress(name)) continue;
+          if (!change.address.endsWith('.github_repository_ruleset.main')) continue;
           const rulesets = github.rulesets.get(name)!;
           const id = change.change.importing ? Number(change.change.importing.id.split(':')[1])
             : tofu.rulesetIds.get(name) ?? tofu.nextRulesetId++;
@@ -380,6 +455,10 @@ export function createWorld(t: TestContext, repositories: Array<[FakeRepository,
     if (rest.join(' ') === 'rev-parse HEAD') return result(`${git.head}\n`);
     if (rest.join(' ') === 'rev-parse origin/main') return result(`${git.origin}\n`);
     if (rest[0] === 'status') return result(git.dirty);
+    if (rest[0] === 'show') {
+      const shown = git.files.get(rest[1]);
+      return shown === undefined ? result('', 128, `fatal: path '${rest[1].split(':')[1]}' does not exist in '${rest[1].split(':')[0]}'`) : result(shown);
+    }
     return result('', 1, 'unexpected git');
   };
   const run: Runner = (command, args, options = {}) => {
@@ -390,4 +469,95 @@ export function createWorld(t: TestContext, repositories: Array<[FakeRepository,
   };
   const ctx = { root, env: adoptionEnv(), run, runCommand: () => result(), log: memoryLog() };
   return { root, github, tofu, git, ctx, machine: testMachine() };
+}
+
+// --- the transfer reads -----------------------------------------------------------------------
+
+const page = (items: unknown[], query: URLSearchParams): unknown[] => {
+  const size = Number(query.get('per_page') ?? 30);
+  const at = Number(query.get('page') ?? 1);
+  return items.slice((at - 1) * size, at * size);
+};
+
+const split = (path: string): [string, URLSearchParams] => {
+  const [route, query = ''] = path.split('?');
+  return [route, new URLSearchParams(query)];
+};
+
+function packagesOf(github: FakeGitHub, at: Owner, type: string): unknown[] {
+  return [...github.repositories.values()].filter((repository) => (repository.owner ?? owner) === at)
+    .flatMap((repository) => (repository.facts?.packages ?? []).filter((entry) => entry.package_type === type)
+      .map((entry) => ({ name: entry.name, package_type: type, repository: { id: repository.id, full_name: `${at}/${repository.name}` } })));
+}
+
+// The organization's listing, counts, members and packages, and the token owner's packages.
+function answerOrganization(github: FakeGitHub, path: string): ProcessResult | null {
+  const [route, query] = split(path);
+  if (route === 'user/packages') return json(200, packagesOf(github, owner, query.get('package_type')!));
+  if (route === `orgs/${organization}/packages`) return json(200, packagesOf(github, organization, query.get('package_type')!));
+  if (route === `orgs/${organization}/repos`) return json(200, page(github.organizationRepositories(), query));
+  if (route === `orgs/${organization}`) {
+    const all = github.organizationRepositories();
+    return json(200, {
+      login: organization, owned_private_repos: all.filter((entry) => entry.private).length, public_repos: all.filter((entry) => !entry.private).length,
+      ...github.counts,
+    });
+  }
+  const member = new RegExp(`^orgs/${organization}/members/([^/]+)$`).exec(route);
+  if (member) return github.members.has(member[1]) ? json(204) : json(404, { message: 'Not Found' });
+  return null;
+}
+
+export function noFacts(overrides: Partial<RepositoryFacts> = {}): RepositoryFacts {
+  return {
+    collaborators: [], invitations: [], issues: [], environments: [], secrets: [], variables: [], keys: [], hooks: [], pages: null,
+    packages: [], workflows: {}, ...overrides,
+  };
+}
+
+// What the transfer snapshot reads of one repository. The owner of a personal repository is
+// listed as its collaborator, as GitHub lists it.
+function answerFacts(github: FakeGitHub, repository: FakeRepository, rest: string): ProcessResult | null {
+  const facts = repository.facts ?? noFacts();
+  const at = repository.owner ?? owner;
+  const [route, query] = split(rest);
+  const environment = /^environments\/([^/]+)\/(secrets|variables)$/.exec(route);
+  if (environment) {
+    const found = facts.environments.find((entry) => entry.name === decodeURIComponent(environment[1]));
+    if (!found) return json(404, { message: 'Not Found' });
+    const names = environment[2] === 'secrets' ? found.secrets : found.variables;
+    return json(200, { total_count: names.length, [environment[2]]: page(names.map((entry) => ({ name: entry })), query) });
+  }
+  switch (route) {
+    case 'collaborators': {
+      const all = [...(at === owner ? [{ login: owner, role_name: 'admin' }] : []), ...facts.collaborators];
+      return json(200, page(all, query));
+    }
+    case 'invitations': return json(200, page(facts.invitations.map((entry) => ({ invitee: { login: entry.login }, permissions: entry.permissions })), query));
+    case 'issues': {
+      const issues = facts.issues.map((entry) => ({
+        number: entry.number, assignees: entry.assignees.map((login) => ({ login })), ...(entry.pull ? { pull_request: { url: 'x' } } : {}),
+      }));
+      return json(200, page(issues, query));
+    }
+    case 'environments': {
+      const all = facts.environments.map((entry) => ({ id: 1, node_id: 'n', name: entry.name, protection_rules: entry.protection_rules }));
+      return json(200, { total_count: all.length, environments: page(all, query) });
+    }
+    case 'actions/secrets': return json(200, { total_count: facts.secrets.length, secrets: page(facts.secrets.map((entry) => ({ name: entry })), query) });
+    case 'actions/variables': return json(200, { total_count: facts.variables.length, variables: page(facts.variables.map((entry) => ({ name: entry })), query) });
+    case 'keys': return json(200, page(facts.keys.map((entry, index) => ({ id: index + 1, ...entry })), query));
+    case 'hooks': return json(200, page(facts.hooks.map((entry, index) => ({ id: index + 1, events: entry.events, active: entry.active, config: { url: entry.url } })), query));
+    case 'pages': return facts.pages ? json(200, facts.pages) : json(404, { message: 'Not Found' });
+    case 'contents/.github/workflows': {
+      const paths = Object.keys(facts.workflows);
+      if (!paths.length) return json(404, { message: 'Not Found' });
+      return json(200, [...paths.map((path) => ({ type: 'file', name: path.split('/').at(-1), path })), { type: 'dir', name: 'nested', path: '.github/workflows/nested' }]);
+    }
+    default: {
+      const file = /^contents\/(.+)$/.exec(route);
+      if (file && file[1] in facts.workflows) return json(200, { content: Buffer.from(facts.workflows[file[1]]).toString('base64'), encoding: 'base64' });
+      return null;
+    }
+  }
 }

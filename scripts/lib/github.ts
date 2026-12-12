@@ -4,6 +4,7 @@
 
 import type { Context } from './context.ts';
 import { fail } from './errors.ts';
+import { pause } from './owners.ts';
 import type { Owner } from './owners.ts';
 
 const providerVariables = ['GITHUB_OWNER', 'GITHUB_ORGANIZATION', 'GITHUB_BASE_URL', 'GH_HOST', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN'];
@@ -248,4 +249,193 @@ export function initialiseMain(ctx: Context, owner: Owner, name: string): InitRe
   if (response.status < 300) return 'Initialised';
   if (readBranchFacts(ctx, owner, name).kind !== 'Branchless') fail('BaselineChanged', `${owner}/${name} gained a main branch before the first commit was created.`);
   return fail('InitFailed', `${owner}/${name}: the first commit was refused: ${response.status} ${message(response)}`);
+}
+
+// --- transfers (S3) --------------------------------------------------------------------------
+
+// GitHub's message plus any validation errors, so a refusal says what GitHub said.
+function detail(response: Response): string {
+  const errors = Array.isArray(response.body?.errors) ? response.body.errors.map((error: any) => error?.message ?? JSON.stringify(error)) : [];
+  return [message(response), ...errors].filter(Boolean).join('; ');
+}
+
+// I12: by id, so a rename or a transfer cannot point the read at another repository. The
+// owner is whatever GitHub reports, which during a transfer may be either owner.
+export function readRepositoryById(ctx: Context, id: number): RepositoryState {
+  const body = call(ctx, `repositories/${id}`).body;
+  return {
+    id: body.id, owner: body.owner.login as Owner, name: body.name, full_name: body.full_name,
+    visibility: body.private ? 'private' : 'public', description: body.description ?? '', homepage_url: body.homepage || null,
+    topics: body.topics ?? [], default_branch_name: body.default_branch, archived: body.archived === true, admin: body.permissions?.admin === true,
+  };
+}
+
+export type Vacancy =
+  | { kind: 'Vacant'; listed: number; owned_private: number; public: number }
+  | { kind: 'Taken'; id: number }
+  | { kind: 'Unproven'; reason: string };
+
+// Every page of a list endpoint; a short page is the last. A refused page ends the list.
+function pages(ctx: Context, path: string, key?: string, perPage = 100): Array<{ status: number; items: any[] }> {
+  const result: Array<{ status: number; items: any[] }> = [];
+  for (let page = 1; ; page++) {
+    const response = call(ctx, `${path}${path.includes('?') ? '&' : '?'}per_page=${perPage}&page=${page}`, { allow: [403, 404] });
+    if (response.status >= 300) return [...result, { status: response.status, items: [] }];
+    const items = (key ? response.body?.[key] : response.body) as any[];
+    result.push({ status: response.status, items });
+    if (items.length < perPage) return result;
+  }
+}
+
+function list(ctx: Context, path: string, key?: string, perPage = 100): any[] {
+  const all = pages(ctx, path, key, perPage);
+  const refused = all.find((page) => page.status >= 300);
+  if (refused) fail('ApiFailed', `GET ${path}: ${refused.status}; the transfer snapshot would be incomplete.`);
+  return all.flatMap((page) => page.items);
+}
+
+// I13: a name is vacant only when every check below can be made and none finds it.
+export function proveVacant(ctx: Context, organization: Owner, name: string): Vacancy {
+  const direct = call(ctx, `repos/${organization}/${name}`, { allow: [404] });
+  // A redirect answers with another full_name: the name itself is free.
+  if (direct.status === 200 && String(direct.body.full_name).toLowerCase() === `${organization}/${name}`.toLowerCase()) return { kind: 'Taken', id: direct.body.id };
+  const membership = call(ctx, `user/memberships/orgs/${organization}`, { allow: [403, 404] });
+  if (membership.status !== 200 || membership.body.role !== 'admin' || membership.body.state !== 'active') {
+    return { kind: 'Unproven', reason: `the token is not an active admin of ${organization}, so the listing may hide repositories.` };
+  }
+  const listing = pages(ctx, `orgs/${organization}/repos?type=all`);
+  const refused = listing.find((page) => page.status >= 300);
+  if (refused) return { kind: 'Unproven', reason: `the repository listing of ${organization} answered ${refused.status}.` };
+  const repositories = listing.flatMap((page) => page.items);
+  const taken = repositories.find((repository) => String(repository.name).toLowerCase() === name.toLowerCase());
+  if (taken) return { kind: 'Taken', id: taken.id };
+  const counts = call(ctx, `orgs/${organization}`, { allow: [403, 404] });
+  const owned = counts.body?.owned_private_repos;
+  const open = counts.body?.public_repos;
+  if (counts.status !== 200 || typeof owned !== 'number' || typeof open !== 'number') {
+    return { kind: 'Unproven', reason: `${organization} does not show its repository counts to this token.` };
+  }
+  if (owned + open !== repositories.length) {
+    return { kind: 'Unproven', reason: `the listing of ${organization} has ${repositories.length} repositories but its counts say ${owned} private + ${open} public.` };
+  }
+  return { kind: 'Vacant', listed: repositories.length, owned_private: owned, public: open };
+}
+
+export type TransferRequestResult = 'Requested' | 'AlreadyRequested';
+
+// GitHub has no read for a pending transfer; a second request while one is pending answers
+// 422, which counts as AlreadyRequested.
+export function requestTransfer(ctx: Context, sourceId: number, from: Owner, to: Owner): TransferRequestResult {
+  const current = readRepositoryById(ctx, sourceId);
+  if (current.owner === to) return 'AlreadyRequested';
+  if (current.owner !== from) fail('IdentityMismatch', `repository ${sourceId} is ${current.full_name}, under neither ${from} nor ${to}.`);
+  const response = call(ctx, `repos/${from}/${current.name}/transfer`, { method: 'POST', input: { new_owner: to }, allow: [422] });
+  if (response.status !== 422) return 'Requested';
+  if (/pending|already|in progress/i.test(detail(response))) return 'AlreadyRequested';
+  return fail('TransferRefused', `GitHub refused to transfer ${from}/${current.name} to ${to}: ${detail(response)}`);
+}
+
+// Polls by id until GitHub reports the new owner; a timeout is retryable (the phase stays
+// requested).
+export function awaitArrival(ctx: Context, sourceId: number, to: Owner, waitSeconds: number, wait: (ms: number) => void = pause): 'Arrived' {
+  for (let waited = 0; ; ) {
+    const response = call(ctx, `repositories/${sourceId}`, { allow: [404] });
+    if (response.status === 200 && response.body.owner?.login === to) return 'Arrived';
+    if (waited >= waitSeconds) {
+      fail('TransferTimeout', `repository ${sourceId} is not under ${to} after ${waitSeconds}s; run transfer again to resume.`);
+    }
+    const step = Math.min(5, waitSeconds - waited);
+    wait(step * 1000);
+    waited += step;
+  }
+}
+
+export interface Member { login: string; org_member: boolean }
+export interface TransferSnapshot {
+  collaborators: Array<Member & { permission: string }>;
+  invitations: Array<{ login: string; permission: string }>;
+  open_issues: Array<{ number: number; assignees: Member[] }>;
+  open_pull_requests: Array<{ number: number; assignees: Member[] }>;
+  environments: Array<{ name: string; protection_rules: unknown[]; secret_names: string[]; variable_names: string[] }>;
+  secret_names: string[];
+  variable_names: string[];
+  deploy_keys: Array<{ title: string; read_only: boolean }>;
+  webhooks: Array<{ url: string; events: string[]; active: boolean }>;
+  pages: unknown;
+  packages: Array<{ name: string; package_type: string }>;
+  oidc_workflows: string[];
+}
+
+const packageTypes = ['npm', 'maven', 'rubygems', 'docker', 'nuget', 'container'];
+
+// The-Running-Dev is the token's own account; its private packages list only under user/.
+function packagesPath(owner: Owner, type: string): string {
+  return `${owner === 'The-Running-Dev' ? 'user' : `orgs/${owner}`}/packages?package_type=${type}`;
+}
+
+const byText = <T>(items: T[], key: (item: T) => string): T[] => [...items].sort((a, b) => key(a).localeCompare(key(b)));
+
+// What GitHub may change on transfer, read under the repository's current owner. Membership is
+// always judged against the destination organization, before and after.
+export function readTransferSnapshot(ctx: Context, owner: Owner, name: string, organization: Owner, id: number): TransferSnapshot {
+  const base = `repos/${owner}/${name}`;
+  const members = new Map<string, boolean>();
+  const member = (login: string): Member => {
+    if (!members.has(login)) members.set(login, call(ctx, `orgs/${organization}/members/${login}`, { allow: [404] }).status === 204);
+    return { login, org_member: members.get(login)! };
+  };
+  // The owner of a personal repository is listed as its collaborator; that access is ownership.
+  const collaborators = list(ctx, `${base}/collaborators?affiliation=direct`)
+    .filter((entry) => entry.login !== owner)
+    .map((entry) => ({ ...member(entry.login), permission: String(entry.role_name) }));
+  const invitations = list(ctx, `${base}/invitations`).map((entry) => ({ login: String(entry.invitee?.login ?? entry.email), permission: String(entry.permissions) }));
+  const issues = list(ctx, `${base}/issues?state=open`)
+    .map((entry) => ({ pull: !!entry.pull_request, number: entry.number as number, assignees: byText((entry.assignees ?? []).map((user: any) => member(user.login)), (item: Member) => item.login) }));
+  const environments = list(ctx, `${base}/environments`, 'environments').map((environment) => {
+    const path = `${base}/environments/${encodeURIComponent(environment.name)}`;
+    return {
+      name: String(environment.name),
+      protection_rules: (environment.protection_rules ?? []).map(({ id: _id, node_id: _node, ...rule }: any) => normalise(rule)),
+      secret_names: list(ctx, `${path}/secrets`, 'secrets').map((secret) => String(secret.name)).sort(),
+      variable_names: list(ctx, `${path}/variables`, 'variables', 30).map((variable) => String(variable.name)).sort(),
+    };
+  });
+  const pagesResponse = call(ctx, `${base}/pages`, { allow: [404] });
+  const packages = packageTypes.flatMap((type) => {
+    const response = call(ctx, packagesPath(owner, type), { allow: [400, 403, 404] });
+    if (response.status === 403) {
+      fail('ApiFailed', `GET ${packagesPath(owner, type)}: 403 ${message(response)}; give the token read:packages (gh auth refresh -s read:packages) so the snapshot can list packages.`);
+    }
+    // 400: GitHub does not offer that package type to this owner.
+    if (response.status >= 300) return [];
+    return (response.body as any[]).filter((entry) => entry.repository?.id === id).map((entry) => ({ name: String(entry.name), package_type: type }));
+  });
+  return {
+    collaborators: byText(collaborators, (item) => item.login),
+    invitations: byText(invitations, (item) => item.login),
+    open_issues: issues.filter((issue) => !issue.pull).map(({ number, assignees }) => ({ number, assignees })),
+    open_pull_requests: issues.filter((issue) => issue.pull).map(({ number, assignees }) => ({ number, assignees })),
+    environments: byText(environments, (item) => item.name),
+    secret_names: list(ctx, `${base}/actions/secrets`, 'secrets').map((secret) => String(secret.name)).sort(),
+    variable_names: list(ctx, `${base}/actions/variables`, 'variables', 30).map((variable) => String(variable.name)).sort(),
+    deploy_keys: byText(list(ctx, `${base}/keys`).map((key) => ({ title: String(key.title), read_only: key.read_only === true })), (item) => item.title),
+    webhooks: byText(list(ctx, `${base}/hooks`).map((hook) => ({ url: String(hook.config?.url ?? ''), events: (hook.events ?? []).map(String).sort((a: string, b: string) => a.localeCompare(b)), active: hook.active === true })), (item) => item.url),
+    pages: pagesResponse.status === 404 ? null : { cname: pagesResponse.body.cname ?? null, build_type: pagesResponse.body.build_type ?? null, source: pagesResponse.body.source ?? null, https_enforced: pagesResponse.body.https_enforced ?? null },
+    packages: byText(packages, (item) => `${item.package_type}/${item.name}`),
+    oidc_workflows: oidcWorkflows(ctx, base),
+  };
+}
+
+// Workflows that ask for an OIDC token; an empty repository or one without workflows has none.
+function oidcWorkflows(ctx: Context, base: string): string[] {
+  const folder = call(ctx, `${base}/contents/.github/workflows`, { allow: [404] });
+  if (folder.status === 404) return [];
+  return (folder.body as any[])
+    .filter((entry) => entry.type === 'file' && /\.ya?ml$/.test(entry.name))
+    .filter((entry) => {
+      const file = call(ctx, `${base}/contents/${entry.path}`).body;
+      return /id-token:\s*write/.test(Buffer.from(String(file.content ?? ''), 'base64').toString('utf8'));
+    })
+    .map((entry) => String(entry.path))
+    .sort();
 }
