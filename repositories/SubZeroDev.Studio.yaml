@@ -1,3 +1,6 @@
 description: 'Content tooling for SubZeroDev Game Engine campaigns: a visual editor, balancing tools and an AI authoring assistant.'
 visibility: public
+required_checks:
+  - context: 'Check'
+    integration_id: 15368
 auto_init: false
