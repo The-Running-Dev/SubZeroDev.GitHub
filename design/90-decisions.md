@@ -4,6 +4,35 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 
 Once the entries pass 64 KiB, `node tools/decisions.ts --rotate` moves the oldest word for word into `design/decisions/` and lists every entry in an `## Index` here; `--show "<words>"` prints an archived one.
 
+## 2026-12-12 — D17 Review fixes to the S1 build
+
+Status: decided in the S1 build, from the independent review of pull request #76.
+
+Context: the review found no blockers and five should-fix gaps in restart, gating and
+locking.
+
+Chosen:
+- **Restart after the classic delete:** a `verified` record whose classic protection is
+  already gone is not `BaselineChanged`; apply logs it and finishes.
+- **Order:** apply finishes records stopped at `applying` before any other, since the
+  root config refuses every plan while one exists.
+- **Lost progress files:** prepare writes phase `prepared`. Where the state file exists, a
+  plan fails for a record with no progress file instead of dropping and archiving it.
+  Prepare refuses to recreate one for a record already in state.
+- **Run lock:** a dead lock is replaced only under `run.lock.reclaim`, so two runs cannot
+  both take it; losing the create, or an unreadable lock, is `RunLocked`.
+- **State rollback:** each release records the state's serial and lineage in `host.json`;
+  a later run refuses an older serial or another lineage (`StateRolledBack`).
+- **Takeover:** refuses while a run on this host holds the lock.
+- **Variable files:** apply refuses a `terraform.tfvars` or `*.auto.tfvars` in the
+  checkout, which could override what it passes.
+
+Rejected:
+- **Checking visibility in the plan guard:** the module never plans a visibility change for
+  an adopted record, and `CanaryFailed` already covers a provider pointed elsewhere.
+- **A guard against a recycled process id:** a recycled id reads as alive, so the run
+  refuses; that errs safe.
+
 ## 2026-12-12 — D16 S1 is built up to its live steps
 
 Status: decided in the S1 build, within the pass-2 handoff's limit. That assignment covers

@@ -15,6 +15,11 @@ output "repositories" {
     error_message = "An adoption stopped while applying: ${join(", ", local.stopped)}. Run `npm run adopt:apply`."
   }
 
+  precondition {
+    condition     = length(local.unrecorded) == 0
+    error_message = "No .adoption/progress file on the state host for: ${join(", ", local.unrecorded)}. Without it the plan would drop the repository and archive it. Restore the file from Dropbox version history, or re-run `npm run adopt:prepare` for one not yet applied."
+  }
+
   # Every name adopt:apply passes has an adoption record and a definition.
   precondition {
     condition     = alltrue([for name in var.adopt : contains(keys(local.adoptions), name) && contains(keys(local.definitions), name)])

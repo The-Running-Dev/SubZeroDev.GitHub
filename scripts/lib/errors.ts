@@ -4,7 +4,7 @@
 
 export type AdoptionCode =
   | 'NoToken' | 'TokenMismatch' | 'ProviderEnvironment' | 'CanaryFailed' | 'NoAdmin'
-  | 'WrongHost' | 'NotPrimaryCheckout' | 'ConflictedCopy' | 'RunLocked'
+  | 'WrongHost' | 'NotPrimaryCheckout' | 'ConflictedCopy' | 'StateRolledBack' | 'RunLocked'
   | 'Excluded' | 'NotFound' | 'PlanForbidden' | 'RateLimited' | 'ApiFailed'
   | 'Managed' | 'DefaultBranchNotMain' | 'ChecksConflict' | 'ReductionNotApproved'
   | 'DefinitionDiffers' | 'TooManyPending' | 'AdoptionPending' | 'NotOnMain' | 'IdentityMismatch'

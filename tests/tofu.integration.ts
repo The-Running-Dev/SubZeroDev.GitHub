@@ -110,14 +110,15 @@ describe('Definitions written by new-repository.ts, as OpenTofu reads them', { s
 });
 
 // S1.23: a copy of the configuration with the fixture's definitions, adoption records and
-// progress markers, so tofu test sees one pending and one completed adoption (gating), or
-// an adoption run that stopped while applying (stopped).
+// progress markers, so tofu test sees one pending and one completed adoption (gating), an
+// adoption run that stopped while applying (stopped), or, on the state host, a record whose
+// progress file is gone (lost).
 describe('Adoption gating, as OpenTofu plans it (S1.23)', { skip }, () => {
   const fixtures = join(repositoryRoot, 'tests', 'fixtures', 'adoption');
   const folder = mkdtempSync(join(tmpdir(), 'subzerodev-'));
   after(() => rmSync(folder, { recursive: true, force: true }));
 
-  function fixtureRoot(scenario: 'gating' | 'stopped', progress: Record<string, string>): string {
+  function fixtureRoot(scenario: string, progress: Record<string, string>): string {
     const root = join(folder, scenario);
     for (const file of ['main.tf', 'outputs.tf', 'providers.tf', 'variables.tf', 'versions.tf', '.terraform.lock.hcl']) {
       cpSync(join(repositoryRoot, file), join(root, file));
@@ -126,6 +127,8 @@ describe('Adoption gating, as OpenTofu plans it (S1.23)', { skip }, () => {
     cpSync(join(fixtures, 'repositories'), join(root, 'repositories'), { recursive: true });
     cpSync(join(fixtures, 'config'), join(root, 'config'), { recursive: true });
     cpSync(join(fixtures, scenario), join(root, 'tests'), { recursive: true });
+    // Only the state host has a state file; the plan reads no more than that it exists.
+    writeFileSync(join(root, 'terraform.tfstate'), '{}\n');
     for (const [name, phase] of Object.entries(progress)) {
       mkdirSync(join(root, '.adoption', 'progress', 'The-Running-Dev'), { recursive: true });
       writeFileSync(join(root, '.adoption', 'progress', 'The-Running-Dev', `${name}.json`), `${JSON.stringify({ phase })}\n`);
@@ -136,8 +139,9 @@ describe('Adoption gating, as OpenTofu plans it (S1.23)', { skip }, () => {
   const fixtureTofu = (root: string, ...args: string[]): ProcessResult => run(tofu!, [`-chdir=${root}`, ...args, '-no-color'], { env });
 
   for (const [scenario, progress] of [
-    ['gating', { 'Example.Complete': 'complete' }],
+    ['gating', { 'Example.Complete': 'complete', 'Example.Pending': 'prepared' }],
     ['stopped', { 'Example.Complete': 'complete', 'Example.Pending': 'applying' }],
+    ['lost', { 'Example.Pending': 'prepared' }],
   ] as const) {
     test(`passes the ${scenario} fixture`, () => {
       const root = fixtureRoot(scenario, progress);

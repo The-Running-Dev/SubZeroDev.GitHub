@@ -70,7 +70,7 @@ A repository with no commits gets a first commit on `main`. When `Main` does not
 
 **Rebind.** When someone recreates an adopted repository's `Main` ruleset, `npm run adopt:rebind -- --owner <owner> --name <name>` points the record at the new ruleset on a branch, and the next `adopt:apply` imports it.
 
-**State host.** Only the host named in `.adoption/host.json` runs the adopt commands, one at a time under `.adoption/run.lock`. After losing that host, run `npm run adopt:takeover -- --from <old host>` at a terminal on the new one (`--from none` the first time). It moves the old lock and host file to `.adoption/quarantine/`.
+**State host.** Only the host named in `.adoption/host.json` runs the adopt commands, one at a time under `.adoption/run.lock`. After losing that host, run `npm run adopt:takeover -- --from <old host>` at a terminal on the new one (`--from none` the first time). It moves the old lock and host file to `.adoption/quarantine/`. If a run reports `StateRolledBack`, or a plan names a record with no `.adoption/progress` file, restore `terraform.tfstate` or that file from Dropbox version history before going on.
 
 ## Archive a repository
 

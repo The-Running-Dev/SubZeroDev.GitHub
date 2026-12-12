@@ -61,9 +61,11 @@ export interface Snapshot {
   effective_protection: EffectiveProtection;
 }
 
-export type Phase = 'applying' | 'in_state' | 'verified' | 'complete';
+// prepared: adopt:prepare ran on the state host; the plan gating (main.tf) needs a progress
+// file for every record there, so a lost file stops plans instead of archiving a repository.
+export type Phase = 'prepared' | 'applying' | 'in_state' | 'verified' | 'complete';
 export interface Progress { phase: Phase; at: string; state_serial: number | null }
-const phases: readonly Phase[] = ['applying', 'in_state', 'verified', 'complete'];
+const phases: readonly Phase[] = ['prepared', 'applying', 'in_state', 'verified', 'complete'];
 
 export interface PrepareOptions { owner: Owner; names: string[]; pins?: Record<string, number | null>; reduce?: Reduction[]; refresh?: boolean }
 export interface PrepareReport {
@@ -313,6 +315,9 @@ function prepareOne(ctx: Context, options: PrepareOptions, name: string, session
     fail('Managed', `${name} is already in the state without an adoption record.`);
   }
   if (applied && !refresh) fail('Managed', `${name} is already adopted (progress ${progress!.phase}); use --refresh to amend its record.`);
+  if (existing && !progress && inState.has(`${moduleAddress(owner, name)}.github_repository.this`)) {
+    fail('Managed', `${name} is in the state but has no .adoption/progress file; restore it from Dropbox version history.`);
+  }
 
   const snapshot = takeSnapshot(ctx, owner, name);
   const { repository } = snapshot;
@@ -380,6 +385,7 @@ function prepareOne(ctx: Context, options: PrepareOptions, name: string, session
       .sort((a, b) => a.name < b.name ? -1 : 1);
     writeAdoptions(root, latest);
   }
+  if (!progress) writeProgress(ctx, owner, name, 'prepared');
 
   const observations = observeChecks(ctx, owner, name, checks, recentPullRequests);
   ctx.log.success(`${name}: ${result}.`);
@@ -403,6 +409,9 @@ function assertOnMain(ctx: Context): void {
   const origin = git(['rev-parse', 'origin/main']).stdout.trim();
   if (!head || head !== origin) fail('NotOnMain', `HEAD is ${head || 'unknown'}, not origin/main (${origin || 'unknown'}); merge the adoption pull request and run from main.`);
   if (git(['status', '--porcelain', '--untracked-files=no']).stdout.trim()) fail('NotOnMain', 'the checkout has uncommitted changes to tracked files.');
+  // Variable files are ignored by git but override what adopt:apply passes in var.adopt.
+  const variableFiles = readdirSync(ctx.root).filter((file) => /^terraform\.tfvars(\.json)?$|\.auto\.tfvars(\.json)?$/.test(file));
+  if (variableFiles.length) fail('NotOnMain', `move ${variableFiles.join(', ')} out of the checkout; it can override what adopt:apply passes.`);
 }
 
 function compareMainState(verified: MainState, now: MainState): string[] {
@@ -430,7 +439,12 @@ export function applyAdoptions(ctx: Context, machine: Machine = defaultMachine()
     removeLeftovers(ctx.root, ctx.log);
     const tofu = tofuRunner(ctx, session.token);
     const reports: ApplyReport[] = [];
-    for (const record of readAdoptions(ctx.root).adoptions) {
+    // A run cut short while applying may have left its repository in state. Every other
+    // record's plan leaves it out and so plans to destroy it, which the guard refuses; it
+    // goes first.
+    const records = readAdoptions(ctx.root).adoptions;
+    const stopped = (record: AdoptionRecord) => readProgress(ctx.root, record.owner, record.name)?.phase === 'applying';
+    for (const record of [...records.filter(stopped), ...records.filter((record) => !stopped(record))]) {
       reports.push(applyOne(ctx, record, session, tofu));
     }
     return reports;
@@ -457,7 +471,10 @@ function applyOne(ctx: Context, record: AdoptionRecord, session: Session, tofu: 
   const now = takeSnapshot(ctx, owner, name);
   assertNotExcludedById(session.exclusions, now.repository);
   if (now.repository.id !== record.id) fail('IdentityMismatch', `${now.repository.full_name} has id ${now.repository.id}; its record says ${record.id}.`);
-  const changed = snapshotChanges(snapshot, now, record, !!progress);
+  // A run that stopped right after removing classic protection left progress at verified.
+  const removed = progress?.phase === 'verified' && snapshot.classic_protection !== null && now.classic_protection === null;
+  if (removed) ctx.log.info(`${name}: classic protection is already gone; the last run removed it after verifying Main.`);
+  const changed = snapshotChanges(removed ? { ...snapshot, classic_protection: null } : snapshot, now, record, atLeast(progress, 'applying'));
   if (changed.length) {
     ctx.log.warn(`${name}: GitHub changed since prepare (${changed.join(', ')}); nothing applied and classic protection kept. Re-run adopt:prepare --refresh.`);
     return { name, result: 'BaselineChanged', changed, initialised: 'NotNeeded', classic: 'Kept' };

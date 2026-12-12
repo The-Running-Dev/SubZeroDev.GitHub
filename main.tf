@@ -25,6 +25,12 @@ locals {
     for name in keys(local.adoptions) : name
     if contains(["in_state", "verified", "complete"], lookup(local.progress, name, ""))
   ]
+  # On the state host (the one with the state file) adopt:prepare wrote a progress file for
+  # every record. Without one, an adopted repository would drop out of the plan and a plain
+  # apply would archive it, so the plan refuses (outputs.tf).
+  unrecorded = fileexists("${path.module}/terraform.tfstate") ? [
+    for name in keys(local.adoptions) : name if !contains(keys(local.progress), name)
+  ] : []
   # An adoption run that stopped after writing `applying` may already have changed state.
   stopped = [for name, phase in local.progress : name if phase == "applying" && contains(keys(local.adoptions), name)]
 

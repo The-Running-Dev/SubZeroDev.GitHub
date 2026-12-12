@@ -93,6 +93,13 @@ describe('adopt:prepare', () => {
     assert.deepEqual(writes(world), []);
     assert.equal(existsSync(join(world.root, 'adopt-repository.tfplan')), false);
     assert.equal(existsSync(lockFile(world)), false);
+    assert.equal(readProgress(world.root, owner, name)?.phase, 'prepared');
+  });
+
+  test('refuses a record in the state whose progress file is gone, rather than mark it prepared', (t) => {
+    const world = adopted(t);
+    rmSync(progressPath(world.root, owner, name));
+    throwsCode(() => prepare(world), 'Managed');
     assert.equal(readProgress(world.root, owner, name), null);
   });
 
@@ -331,6 +338,9 @@ describe('adopt:apply', () => {
     world.git.dirty = '';
     world.git.fetchCode = 1;
     throwsCode(() => apply(world), 'NotOnMain');
+    world.git.fetchCode = 0;
+    writeFileSync(join(world.root, 'local.auto.tfvars'), 'adopt = []\n');
+    throwsCode(() => apply(world), 'NotOnMain');
     assert.ok(!world.tofu.commands().includes('apply'));
     assert.equal(existsSync(lockFile(world)), false);
   });
@@ -377,6 +387,37 @@ describe('adopt:apply', () => {
     const [finished] = apply(world);
     assert.equal(finished.result, 'Adopted');
     assert.equal(world.tofu.commands().filter((command) => command === 'plan').length, plans);
+  });
+
+  test('a run that stopped right after removing classic protection finishes (S1.25)', (t) => {
+    const world = createWorld(t);
+    prepare(world);
+    let good: FakeRuleset['rules'] = [];
+    world.tofu.applyRules = (rules) => {
+      good = rules;
+      return rules.filter((rule) => rule.type !== 'required_status_checks');
+    };
+    assert.equal(apply(world)[0].result, 'VerifyFailed');
+    world.github.rulesets.get(name)!.find((ruleset) => ruleset.id === 77)!.rules = good;
+    // The removal went through, then the run died before it wrote complete.
+    writeJson(progressPath(world.root, owner, name), { phase: 'verified', at: '', state_serial: 7 });
+    world.github.repositories.get(name)!.classic = null;
+    world.github.calls = [];
+    const [report] = apply(world);
+    assert.equal(report.result, 'Adopted');
+    assert.equal(report.classic, 'None');
+    assert.deepEqual(writes(world), []);
+    assert.match(world.ctx.log.text(), /classic protection is already gone/);
+    assert.equal(readProgress(world.root, owner, name)?.phase, 'complete');
+  });
+
+  test('finishes a run stopped while applying before any other record (S1.25)', (t) => {
+    const world = createWorld(t, [[emptyRepository(), []], [engineRepository(), [mainRuleset(77)]]]);
+    prepareAdoption({ owner, names: ['Example.Empty', name] }, world.ctx, world.machine);
+    writeJson(progressPath(world.root, owner, name), { phase: 'applying', at: '', state_serial: 7 });
+    world.tofu.calls = [];
+    assert.deepEqual(apply(world).map((entry) => [entry.name, entry.result]), [[name, 'Adopted'], ['Example.Empty', 'Adopted']]);
+    assert.deepEqual(world.tofu.calls.filter((call) => call.args[0] === 'plan').map((call) => call.adopt), [[name], ['Example.Empty']]);
   });
 
   test('keeps classic protection when Main does not verify (S1.6, S1.26)', (t) => {

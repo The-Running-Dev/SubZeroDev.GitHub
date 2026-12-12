@@ -153,9 +153,10 @@ export function assertNotExcluded(exclusions: ReadonlyMap<string, Exclusion>, na
 
 // scripts/lib/run-lock.ts
 export interface RunLock { release(): void }
-export function assertStateHost(root: string): void;   // throws WrongHost, NotPrimaryCheckout, ConflictedCopy
+export function assertStateHost(root: string): void;   // throws WrongHost, NotPrimaryCheckout, ConflictedCopy, StateRolledBack
 export function acquireRunLock(root: string, command: string): RunLock;
-//   calls assertStateHost; throws RunLocked; replaces only a dead holder on this host, and logs it
+//   calls assertStateHost; throws RunLocked; replaces only a dead holder on this host, under
+//   run.lock.reclaim, and logs it; release() records the state's serial and lineage in host.json
 export function takeOver(root: string, fromHost: string, confirm: (prompt: string) => string): void;
 //   operator only; quarantines the old lock and host file; refuses on conflicted copies
 
@@ -425,7 +426,8 @@ One error class, `AdoptionError`, with a `code`; no bare `Error` from new code.
 | `WrongHost` | `assertStateHost` | host ≠ `.adoption/host.json`, or no host file | no | stop; `adopt:takeover` if the state host is lost |
 | `NotPrimaryCheckout` | `assertStateHost` | run from a linked worktree | no | stop |
 | `ConflictedCopy` | `assertStateHost`, takeover | a Dropbox conflicted copy of the state or `.adoption/` exists | no | owner resolves by hand |
-| `RunLocked` | `acquireRunLock` | a live run holds the lock, or a run on another host does | yes (same host) | wait, re-run; another host: takeover |
+| `StateRolledBack` | `assertStateHost` | the state's serial is below, or its lineage differs from, what the last run recorded | no | restore the state from Dropbox version history |
+| `RunLocked` | `acquireRunLock`, takeover | a live run holds the lock, or a run on another host does; another run is replacing a dead lock; the lock is unreadable | yes (same host) | wait, re-run; another host: takeover |
 | `Excluded` | `assertNotExcluded` | name in exclusion list | no | stop, report |
 | `NotFound` | `github.ts` | 404 on a repository or ruleset | no | stop; for prepare under AbsoluteZeroDev, run the transfer first |
 | `PlanForbidden` | `github.ts` | 403 "Upgrade to GitHub Pro" | no | stop, report "transfer first"; a baseline records it as `unavailable` |

@@ -188,6 +188,47 @@ describe('run lock and state host (S1.18, S1.27)', () => {
     assert.ok(existsSync(lock), 'a lock someone else took stays');
   });
 
+  test('only the run that holds run.lock.reclaim replaces a dead lock, and it can still lose the lock', (t) => {
+    const root = checkout(t);
+    const lock = join(root, '.adoption', 'run.lock');
+    const dead = { pid: 9, host: 'test-host', command: 'apply', started_at: 'then', token: 't' };
+    writeJson(lock, dead);
+    writeJson(`${lock}.reclaim`, { pid: 8 });
+    throwsCode(() => acquireRunLock(root, 'prepare', testMachine()), 'RunLocked', /replacing a dead/);
+    assert.equal(readJsonFile(lock).token, 't');
+
+    // Another run creates its lock between this run's removal of the dead one and its own create.
+    rmSync(`${lock}.reclaim`);
+    const log = memoryLog();
+    const racing = { ...log, warn: (message: string) => { log.warn(message); writeJson(lock, { ...dead, pid: 10, token: 'theirs' }); } };
+    throwsCode(() => acquireRunLock(root, 'prepare', testMachine(), racing), 'RunLocked', /took \.adoption\/run\.lock first/);
+    assert.equal(readJsonFile(lock).token, 'theirs');
+    assert.ok(!existsSync(`${lock}.reclaim`));
+
+    writeFileSync(lock, '');
+    throwsCode(() => acquireRunLock(root, 'prepare', testMachine()), 'RunLocked', /unreadable/);
+  });
+
+  test('a state older than, or other than, the one the last run left is StateRolledBack; release records it', (t) => {
+    const root = checkout(t);
+    const state = join(root, 'terraform.tfstate');
+    writeJson(state, { serial: 0, lineage: 'l' });
+    throwsCode(() => assertStateHost(root, testMachine()), 'StateRolledBack', /serial 0, older than serial 1/);
+    writeJson(state, { serial: 5, lineage: 'other' });
+    throwsCode(() => assertStateHost(root, testMachine()), 'StateRolledBack', /lineage other, not l/);
+    writeJson(state, { serial: 5, lineage: 'l' });
+    acquireRunLock(root, 'apply', testMachine()).release();
+    const recorded = readJsonFile(join(root, '.adoption', 'host.json'));
+    assert.deepEqual([recorded.state_serial, recorded.state_lineage], [5, 'l']);
+  });
+
+  test('takeover refuses while a run on this host holds the lock', (t) => {
+    const root = checkout(t, 'laptop');
+    writeJson(join(root, '.adoption', 'run.lock'), { pid: 9, host: 'test-host', command: 'apply', started_at: 'then', token: 't' });
+    throwsCode(() => takeOver(root, 'laptop', () => 'laptop', testMachine({ alive: () => true })), 'RunLocked', /pid 9\) is running on this host/);
+    assert.equal(readJsonFile(join(root, '.adoption', 'host.json')).host, 'laptop');
+  });
+
   test('takeover needs a terminal, the recorded host and the typed name', (t) => {
     const root = checkout(t, 'laptop');
     throwsCode(() => takeOver(root, 'laptop', () => 'laptop', testMachine({ isTTY: false })), 'ConfirmationRequired', /interactive terminal/);
