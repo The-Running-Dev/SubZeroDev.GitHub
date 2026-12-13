@@ -460,6 +460,9 @@ Batch 1 applied 2026-12-13. All 10 are `Adopted` with `Main` verified. The new r
 Batch 2 of 4 prepared 2026-12-13: Adventures.Content, Automation, Automation.Acceptance, com, Data.Json, DockerWatchDog, Edge, GameOfLife, Gitea and GitService. None requires a check, and no record lists a reduction. Automation.Acceptance keeps its own `Protect main` ruleset (29369615), which is reported as retained.
 Batch 2 applied 2026-12-13. All 10 are `Adopted` with `Main` verified, and none had classic protection. The new rulesets are 29407407 (Automation.Acceptance), 29407487 (DockerWatchDog), 29407518 (Edge) and 29407656 (Gitea). Automation.Acceptance's `Protect main` (29369615) is retained. `tofu plan` then reported no changes.
 Batch 3 of 4 prepared 2026-12-13: HollowMoon.Releases, HotCorners.Releases, Media.Releases, Platform.UI.LandingPage, Platform.UI.Portfolio, Runners, Skills, SkyNetHR, SunTrap and UpdaterProbe.Releases. None requires a check, and no record lists a reduction. SkyNetHR's ruleset loses its always-bypass for the admin role, so the standard applies to admins too. Batch 4 is Uptime.
+Batch 3 applied 2026-12-13. All 10 are `Adopted` with `Main` verified, and none had classic protection. The new rulesets are 29408006, 29408019, 29408040, 29408070, 29408102 and 29408155. `tofu plan` then reported no changes.
+Batch 4 of 4 prepared 2026-12-13: Uptime. It requires no check, lists no reduction and gets a new `Main` ruleset.
+S4.9 count corrected 2026-12-13: the 2026-12-12 survey output lists 10 `Main` rulesets that allow only squash and rebase, not 11. They are on Adventures.Content, com, Data.Json, GameEngine, Journal, Platform, Platform.UI.LandingPage, Plugins.GitHub, PSGenerator and Workspace. Each one's pre-adoption snapshot shows the narrower set, and all 10 are live as `squash+rebase`. The strict-check six are GameEngine, Journal, Platform, PluginContract, Plugins.GitHub and PSGenerator.
 Delivers: Every public SubZeroDev repository I own is managed and carries the checks and the
 stricter settings it had before, with no classic protection left on any of them, and I know
 which of those checks may no longer be produced.
@@ -495,7 +498,7 @@ Acceptance:
   - S4.9 *(pass-2 F2, D8)* Each repository whose protection before adoption had either of
     these keeps it in its YAML `protection` and in its live `Main` ruleset:
     - strict checks: 6 repositories observed;
-    - fewer merge methods than the standard: 11 `Main` rulesets observed.
+    - fewer merge methods than the standard: 10 `Main` rulesets observed.
 
     No record lists a reduction unless the owner approved it in its pull request.
 Out of scope: fixing CI in any adopted repository, changing repository contents,
