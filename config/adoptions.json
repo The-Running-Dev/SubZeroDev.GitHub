@@ -421,6 +421,17 @@
     },
     {
       "owner": "The-Running-Dev",
+      "name": "SubZeroDev.Uptime",
+      "id": 1456738360,
+      "main_ruleset_id": null,
+      "previous_ruleset_ids": [],
+      "checks": [],
+      "pins": {},
+      "reductions": [],
+      "initialise_main": false
+    },
+    {
+      "owner": "The-Running-Dev",
       "name": "SubZeroDev.WinGet",
       "id": 1307726526,
       "main_ruleset_id": 19424398,

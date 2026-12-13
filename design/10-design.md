@@ -240,14 +240,14 @@ A field is *weaker* after than before when:
 
 Observed 2026-12-12 across the 52 unarchived SubZeroDev repositories:
 - 6 repositories require strict checks;
-- 11 `Main` rulesets allow only squash and rebase, where the standard allows merge too;
+- 10 `Main` rulesets allow only squash and rebase, where the standard allows merge too;
 - 2 have dismiss-stale off;
 - 1 has thread resolution off;
 - 1 has a bypass actor;
 - 1 `Main` ruleset is disabled;
 - every review count is 0.
 
-Under the standard alone, the strict repositories and the 11 narrower merge-method sets
+Under the standard alone, the strict repositories and the 10 narrower merge-method sets
 would each be a reduction.
 
 ## Module boundaries
@@ -659,7 +659,7 @@ window:
 | Provider owner proof | refuse provider environment variables, a canary repository with no cross-owner redirect, and import ids in the plan | trust `owner =` | provider 6.13.0 lets the environment override it; a name lookup follows redirects (pass-2 F1) |
 | Existing addresses | keep `module.repository[...]` for The-Running-Dev; add a new module call for AbsoluteZeroDev | one module keyed `<owner>/<name>` with `moved` blocks | 4 moves for no behaviour change, and a `moved` block cannot change a resource's provider |
 | Import mechanism | `import` blocks for the names `adopt:apply` passes in `var.adopt`; local progress files gate the module maps | blocks for every record, always present | a plain apply consumes them without the initial commit, the re-read or verification (pass-2 F7) |
-| Protection at cutover | keep effective protection, standard as floor, listed reductions (D8) | pure standard | lowers strict checks on 6 repositories and widens merge methods on 11 (pass-2 F2) |
+| Protection at cutover | keep effective protection, standard as floor, listed reductions (D8) | pure standard | lowers strict checks on 6 repositories and widens merge methods on 10 (pass-2 F2) |
 | Stale review | re-read before the plan and before the delete | trust the merged record | a check added during review would be dropped (pass-2 F3) |
 | Classic protection | removed by a direct API call after verify | import as `github_branch_protection` then delete via plan | the plan guard rightly refuses deletes; a delete exception for one resource type weakens it |
 | Check source when both exist | union, conflicts refused | ruleset only; classic only; pinned wins | a single source can drop a check; picking a pin silently changes which app satisfies the gate |

@@ -1,0 +1,3 @@
+description: 'Uptime Kuma on the VPS: Compose files and the OpenTofu root that adopts the stack'
+visibility: public
+auto_init: false
