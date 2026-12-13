@@ -1,0 +1,3 @@
+description: 'Gitea with its runner on the VPS: Compose files and OpenTofu deploy root'
+visibility: public
+auto_init: false

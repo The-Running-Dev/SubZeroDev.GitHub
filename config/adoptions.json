@@ -19,6 +19,17 @@
     },
     {
       "owner": "The-Running-Dev",
+      "name": "SubZeroDev.Adventures.Content",
+      "id": 1330907971,
+      "main_ruleset_id": 20715179,
+      "previous_ruleset_ids": [],
+      "checks": [],
+      "pins": {},
+      "reductions": [],
+      "initialise_main": false
+    },
+    {
+      "owner": "The-Running-Dev",
       "name": "SubZeroDev.AgentKit",
       "id": 1321467067,
       "main_ruleset_id": null,
@@ -43,6 +54,61 @@
     },
     {
       "owner": "The-Running-Dev",
+      "name": "SubZeroDev.Automation",
+      "id": 1490394425,
+      "main_ruleset_id": 29230254,
+      "previous_ruleset_ids": [],
+      "checks": [],
+      "pins": {},
+      "reductions": [],
+      "initialise_main": false
+    },
+    {
+      "owner": "The-Running-Dev",
+      "name": "SubZeroDev.Automation.Acceptance",
+      "id": 1494072970,
+      "main_ruleset_id": null,
+      "previous_ruleset_ids": [],
+      "checks": [],
+      "pins": {},
+      "reductions": [],
+      "initialise_main": false
+    },
+    {
+      "owner": "The-Running-Dev",
+      "name": "SubZeroDev.Data.Json",
+      "id": 1325962322,
+      "main_ruleset_id": 20552173,
+      "previous_ruleset_ids": [],
+      "checks": [],
+      "pins": {},
+      "reductions": [],
+      "initialise_main": false
+    },
+    {
+      "owner": "The-Running-Dev",
+      "name": "SubZeroDev.DockerWatchDog",
+      "id": 989648518,
+      "main_ruleset_id": null,
+      "previous_ruleset_ids": [],
+      "checks": [],
+      "pins": {},
+      "reductions": [],
+      "initialise_main": false
+    },
+    {
+      "owner": "The-Running-Dev",
+      "name": "SubZeroDev.Edge",
+      "id": 1456780748,
+      "main_ruleset_id": null,
+      "previous_ruleset_ids": [],
+      "checks": [],
+      "pins": {},
+      "reductions": [],
+      "initialise_main": false
+    },
+    {
+      "owner": "The-Running-Dev",
       "name": "SubZeroDev.GameEngine",
       "id": 1311475665,
       "main_ruleset_id": 19779713,
@@ -57,6 +123,39 @@
           "integration_id": 15368
         }
       ],
+      "pins": {},
+      "reductions": [],
+      "initialise_main": false
+    },
+    {
+      "owner": "The-Running-Dev",
+      "name": "SubZeroDev.GameOfLife",
+      "id": 1311266416,
+      "main_ruleset_id": 23654510,
+      "previous_ruleset_ids": [],
+      "checks": [],
+      "pins": {},
+      "reductions": [],
+      "initialise_main": false
+    },
+    {
+      "owner": "The-Running-Dev",
+      "name": "SubZeroDev.GitService",
+      "id": 1321104340,
+      "main_ruleset_id": 20297863,
+      "previous_ruleset_ids": [],
+      "checks": [],
+      "pins": {},
+      "reductions": [],
+      "initialise_main": false
+    },
+    {
+      "owner": "The-Running-Dev",
+      "name": "SubZeroDev.Gitea",
+      "id": 1456761585,
+      "main_ruleset_id": null,
+      "previous_ruleset_ids": [],
+      "checks": [],
       "pins": {},
       "reductions": [],
       "initialise_main": false
@@ -234,6 +333,17 @@
       "name": "SubZeroDev.Workspace",
       "id": 1308769054,
       "main_ruleset_id": 19564318,
+      "previous_ruleset_ids": [],
+      "checks": [],
+      "pins": {},
+      "reductions": [],
+      "initialise_main": false
+    },
+    {
+      "owner": "The-Running-Dev",
+      "name": "SubZeroDev.com",
+      "id": 1324168984,
+      "main_ruleset_id": 20464975,
       "previous_ruleset_ids": [],
       "checks": [],
       "pins": {},

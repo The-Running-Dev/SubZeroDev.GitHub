@@ -1,0 +1,12 @@
+description: 'Deterministic narrative-game platform (core, kinds, campaigns) and its flagship life-sim, Life in the Fast Lane. Spec-first, engine-first.'
+visibility: public
+topics:
+  - 'deterministic'
+  - 'docusaurus'
+  - 'game-engine'
+  - 'interactive-fiction'
+  - 'life-simulation'
+  - 'narrative-engine'
+  - 'story-graph'
+  - 'typescript'
+auto_init: false

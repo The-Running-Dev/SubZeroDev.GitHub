@@ -1,0 +1,3 @@
+description: 'Reusable Hyper-V acceptance runner for Windows desktop apps and installers'
+visibility: public
+auto_init: false
