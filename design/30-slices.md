@@ -519,7 +519,7 @@ Out of scope: fixing CI in any adopted repository, changing repository contents,
 non-SubZeroDev repositories, archived repositories.
 
 ## S5 — Adopt the remaining AbsoluteZeroDev repositories
-Status: todo
+Status: done
 Batch 1 of 2 prepared 2026-12-13:
 - The 10 repositories are Architecture, Cleaner, Dashboard, FileManager.Releases, HollowMoon, HotCorners, Licensing, Licensing.Distribution, Media and Platform.Updater.
 - None requires a check, and no record lists a reduction or retained ruleset.
@@ -531,6 +531,11 @@ Batch 1 of 2 prepared 2026-12-13:
 The organization now has 12 unarchived `SubZeroDev.*` repositories, not the 11 in the brief. FileManager.Releases moved there from The-Running-Dev around 2026-12-12, outside this repository; its old name redirects. S5.2 now counts six repositories without a ruleset.
 Batch 1 applied 2026-12-13. All 10 are `Adopted` with `Main` verified, and none had classic protection. Cleaner, Dashboard, HollowMoon, HotCorners and Media keep their ruleset ids. The new rulesets are 29419757 (Architecture), 29419952 (FileManager.Releases), 29420155 (Licensing), 29420163 (Licensing.Distribution) and 29420208 (Platform.Updater). `tofu plan` then reported no changes.
 Batch 2 of 2 prepared 2026-12-13: PluginKit. It requires no check, lists no reduction and gets a new `Main` ruleset.
+Batch 2 applied 2026-12-13. PluginKit is `Adopted` with `Main` verified (new ruleset 29420686) and had no classic protection.
+Done 2026-12-13, checked live against the 12 unarchived `SubZeroDev.*` repositories under AbsoluteZeroDev:
+- S5.1: each has its YAML, an adoption record and progress `complete`.
+- S5.2: each has one `active` `Main` ruleset that verified. Infra (28406752), Dashboard, Media, HollowMoon, Cleaner and HotCorners keep their ruleset ids. Architecture, FileManager.Releases, Licensing, Licensing.Distribution, Platform.Updater and PluginKit got new ones.
+- S5.3: `tofu plan` reports no changes.
 Delivers: Every SubZeroDev repository in the organization is managed with the same standard
 as my own.
 
