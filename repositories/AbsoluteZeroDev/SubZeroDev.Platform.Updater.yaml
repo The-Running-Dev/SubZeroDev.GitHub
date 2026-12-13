@@ -1,0 +1,3 @@
+description: 'Shared updater package for SubZeroDev Windows applications'
+visibility: public
+auto_init: false
