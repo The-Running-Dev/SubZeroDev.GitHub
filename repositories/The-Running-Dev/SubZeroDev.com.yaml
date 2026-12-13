@@ -1,0 +1,7 @@
+description: ''
+visibility: public
+auto_init: false
+protection:
+  allowed_merge_methods:
+    - 'squash'
+    - 'rebase'
