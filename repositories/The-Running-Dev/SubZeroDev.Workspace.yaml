@@ -1,0 +1,8 @@
+description: ''
+homepage_url: 'http://workspace.subzerodev.com/'
+visibility: public
+auto_init: false
+protection:
+  allowed_merge_methods:
+    - 'squash'
+    - 'rebase'

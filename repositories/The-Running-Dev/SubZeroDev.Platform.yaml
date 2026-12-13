@@ -1,0 +1,16 @@
+description: 'NEaaS — the deferred hosting/SaaS/business layer for the Narrative Engine (SubZeroDev.GameEngine). Vision only.'
+visibility: public
+topics:
+  - 'hosting'
+  - 'narrative-engine'
+  - 'neaas'
+  - 'saas'
+auto_init: false
+required_checks:
+  - context: 'docs / Build'
+    integration_id: 15368
+protection:
+  strict_required_checks: true
+  allowed_merge_methods:
+    - 'squash'
+    - 'rebase'

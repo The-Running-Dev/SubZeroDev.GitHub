@@ -1,0 +1,10 @@
+description: 'A portable agent kit: a nine-stage design pipeline, a binding agent contract, a lessons file, and an installer that reconciles against a target repository rather than overwriting it.'
+visibility: public
+auto_init: false
+required_checks:
+  - context: 'checks'
+    integration_id: 15368
+  - context: 'node / Result'
+    integration_id: 15368
+  - context: 'videos'
+    integration_id: 15368

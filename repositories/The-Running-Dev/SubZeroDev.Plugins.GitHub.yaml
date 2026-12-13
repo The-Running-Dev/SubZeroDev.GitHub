@@ -1,0 +1,16 @@
+description: 'CLI-first GitHub integration that produces provider-independent, versioned project data.'
+homepage_url: 'https://plugins-github.subzerodev.com/'
+visibility: public
+auto_init: false
+required_checks:
+  - context: 'Application quality (ubuntu-latest)'
+    integration_id: 15368
+  - context: 'Application quality (windows-latest)'
+    integration_id: 15368
+  - context: 'docs / Build'
+    integration_id: 15368
+protection:
+  strict_required_checks: true
+  allowed_merge_methods:
+    - 'squash'
+    - 'rebase'

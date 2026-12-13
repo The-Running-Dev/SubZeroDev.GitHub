@@ -1,0 +1,12 @@
+description: 'The source and project documentation for the SubZeroDev technical blog.'
+homepage_url: 'http://blog.subzerodev.com/'
+visibility: public
+auto_init: false
+required_checks:
+  - context: 'docs / Build'
+    integration_id: 15368
+protection:
+  strict_required_checks: true
+  allowed_merge_methods:
+    - 'squash'
+    - 'rebase'

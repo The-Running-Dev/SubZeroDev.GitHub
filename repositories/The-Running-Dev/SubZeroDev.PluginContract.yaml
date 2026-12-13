@@ -1,0 +1,8 @@
+description: 'The SubZeroDev plugin contract: manifest and result-envelope schemas, CLI conventions, conformance, and the decisions behind them.'
+visibility: public
+auto_init: false
+required_checks:
+  - context: 'docs / Build'
+    integration_id: 15368
+protection:
+  strict_required_checks: true

@@ -8,6 +8,41 @@
   "adoptions": [
     {
       "owner": "The-Running-Dev",
+      "name": "SubZeroDev.Adventures",
+      "id": 1327758809,
+      "main_ruleset_id": null,
+      "previous_ruleset_ids": [],
+      "checks": [],
+      "pins": {},
+      "reductions": [],
+      "initialise_main": false
+    },
+    {
+      "owner": "The-Running-Dev",
+      "name": "SubZeroDev.AgentKit",
+      "id": 1321467067,
+      "main_ruleset_id": null,
+      "previous_ruleset_ids": [],
+      "checks": [
+        {
+          "context": "checks",
+          "integration_id": 15368
+        },
+        {
+          "context": "node / Result",
+          "integration_id": 15368
+        },
+        {
+          "context": "videos",
+          "integration_id": 15368
+        }
+      ],
+      "pins": {},
+      "reductions": [],
+      "initialise_main": false
+    },
+    {
+      "owner": "The-Running-Dev",
       "name": "SubZeroDev.GameEngine",
       "id": 1311475665,
       "main_ruleset_id": 19779713,
@@ -39,9 +74,166 @@
     },
     {
       "owner": "The-Running-Dev",
+      "name": "SubZeroDev.Journal",
+      "id": 1212807673,
+      "main_ruleset_id": 19990989,
+      "previous_ruleset_ids": [],
+      "checks": [
+        {
+          "context": "docs / Build",
+          "integration_id": 15368
+        }
+      ],
+      "pins": {},
+      "reductions": [],
+      "initialise_main": false
+    },
+    {
+      "owner": "The-Running-Dev",
+      "name": "SubZeroDev.PSGenerator",
+      "id": 1309286960,
+      "main_ruleset_id": 19771450,
+      "previous_ruleset_ids": [],
+      "checks": [
+        {
+          "context": "Build and publish image",
+          "integration_id": 15368
+        },
+        {
+          "context": "Container end-to-end",
+          "integration_id": 15368
+        },
+        {
+          "context": "Documentation links and terminology",
+          "integration_id": 15368
+        },
+        {
+          "context": "PowerShell 7.4 baseline (ubuntu-latest)",
+          "integration_id": 15368
+        },
+        {
+          "context": "PowerShell 7.4 baseline (windows-latest)",
+          "integration_id": 15368
+        },
+        {
+          "context": "PowerShell NuGet package",
+          "integration_id": 15368
+        },
+        {
+          "context": "docs / Build",
+          "integration_id": 15368
+        },
+        {
+          "context": "powershell / Result",
+          "integration_id": 15368
+        }
+      ],
+      "pins": {},
+      "reductions": [],
+      "initialise_main": false
+    },
+    {
+      "owner": "The-Running-Dev",
+      "name": "SubZeroDev.Platform",
+      "id": 1311482889,
+      "main_ruleset_id": 20066645,
+      "previous_ruleset_ids": [],
+      "checks": [
+        {
+          "context": "docs / Build",
+          "integration_id": 15368
+        }
+      ],
+      "pins": {},
+      "reductions": [],
+      "initialise_main": false
+    },
+    {
+      "owner": "The-Running-Dev",
+      "name": "SubZeroDev.PluginContract",
+      "id": 1320622017,
+      "main_ruleset_id": null,
+      "previous_ruleset_ids": [],
+      "checks": [
+        {
+          "context": "docs / Build",
+          "integration_id": 15368
+        }
+      ],
+      "pins": {},
+      "reductions": [],
+      "initialise_main": false
+    },
+    {
+      "owner": "The-Running-Dev",
+      "name": "SubZeroDev.Plugins.GitHub",
+      "id": 1315535336,
+      "main_ruleset_id": 19935707,
+      "previous_ruleset_ids": [],
+      "checks": [
+        {
+          "context": "Application quality (ubuntu-latest)",
+          "integration_id": 15368
+        },
+        {
+          "context": "Application quality (windows-latest)",
+          "integration_id": 15368
+        },
+        {
+          "context": "docs / Build",
+          "integration_id": 15368
+        }
+      ],
+      "pins": {},
+      "reductions": [],
+      "initialise_main": false
+    },
+    {
+      "owner": "The-Running-Dev",
+      "name": "SubZeroDev.ServiceContract",
+      "id": 1320753971,
+      "main_ruleset_id": null,
+      "previous_ruleset_ids": [],
+      "checks": [],
+      "pins": {},
+      "reductions": [],
+      "initialise_main": false
+    },
+    {
+      "owner": "The-Running-Dev",
       "name": "SubZeroDev.Studio",
       "id": 1493969631,
       "main_ruleset_id": null,
+      "previous_ruleset_ids": [],
+      "checks": [],
+      "pins": {},
+      "reductions": [],
+      "initialise_main": false
+    },
+    {
+      "owner": "The-Running-Dev",
+      "name": "SubZeroDev.WinGet",
+      "id": 1307726526,
+      "main_ruleset_id": 19424398,
+      "previous_ruleset_ids": [],
+      "checks": [
+        {
+          "context": "build / Result",
+          "integration_id": 15368
+        },
+        {
+          "context": "machine-state"
+        }
+      ],
+      "pins": {},
+      "reductions": [],
+      "initialise_main": false
+    },
+    {
+      "owner": "The-Running-Dev",
+      "name": "SubZeroDev.Workspace",
+      "id": 1308769054,
+      "main_ruleset_id": 19564318,
       "previous_ruleset_ids": [],
       "checks": [],
       "pins": {},
