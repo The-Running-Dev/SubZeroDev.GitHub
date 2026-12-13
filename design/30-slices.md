@@ -455,6 +455,7 @@ local clones' remotes.
 
 ## S4 — Adopt the remaining The-Running-Dev repositories
 Status: todo
+Batch 1 of 4 prepared 2026-12-13: AgentKit, Journal, Platform, ServiceContract, PluginContract, Plugins.GitHub, PSGenerator, WinGet, Workspace and Adventures. The plan imports 10 repositories and 6 `Main` rulesets and creates 4. Every required check was `Observed` from app 15368, and no record lists a reduction. S4.2 holds in the prepared YAML. S4.8 also needs the four private repositories moved out by S3.
 Delivers: Every public SubZeroDev repository I own is managed and carries the checks and the
 stricter settings it had before, with no classic protection left on any of them, and I know
 which of those checks may no longer be produced.

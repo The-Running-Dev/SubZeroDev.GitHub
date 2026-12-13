@@ -1,0 +1,3 @@
+description: 'Contracts between SubZeroDev products that run as separate processes. Depended on by products; depends on nothing.'
+visibility: public
+auto_init: false

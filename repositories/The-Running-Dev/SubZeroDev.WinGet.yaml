@@ -1,0 +1,7 @@
+description: ''
+visibility: public
+auto_init: false
+required_checks:
+  - context: 'build / Result'
+    integration_id: 15368
+  - context: 'machine-state'

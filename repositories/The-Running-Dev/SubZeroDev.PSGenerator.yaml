@@ -1,0 +1,26 @@
+description: 'PowerShell 7.4 build tool that generates repository-specific PowerShell modules for containerized applications. Docs: https://psgenerator.subzerodev.com/'
+homepage_url: 'http://psgenerator.subzerodev.com/'
+visibility: public
+auto_init: false
+required_checks:
+  - context: 'Build and publish image'
+    integration_id: 15368
+  - context: 'Container end-to-end'
+    integration_id: 15368
+  - context: 'Documentation links and terminology'
+    integration_id: 15368
+  - context: 'PowerShell 7.4 baseline (ubuntu-latest)'
+    integration_id: 15368
+  - context: 'PowerShell 7.4 baseline (windows-latest)'
+    integration_id: 15368
+  - context: 'PowerShell NuGet package'
+    integration_id: 15368
+  - context: 'docs / Build'
+    integration_id: 15368
+  - context: 'powershell / Result'
+    integration_id: 15368
+protection:
+  strict_required_checks: true
+  allowed_merge_methods:
+    - 'squash'
+    - 'rebase'
