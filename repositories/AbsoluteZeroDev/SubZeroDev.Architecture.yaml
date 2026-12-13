@@ -1,0 +1,3 @@
+description: 'Cross-cutting architecture specifications and ADRs for the SubZeroDev ecosystem, plus specifications staged for repositories that do not yet exist.'
+visibility: private
+auto_init: false

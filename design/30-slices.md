@@ -520,6 +520,15 @@ non-SubZeroDev repositories, archived repositories.
 
 ## S5 — Adopt the remaining AbsoluteZeroDev repositories
 Status: todo
+Batch 1 of 2 prepared 2026-12-13:
+- The 10 repositories are Architecture, Cleaner, Dashboard, FileManager.Releases, HollowMoon, HotCorners, Licensing, Licensing.Distribution, Media and Platform.Updater.
+- None requires a check, and no record lists a reduction or retained ruleset.
+- The plan imports 5 existing `Main` rulesets: Cleaner, Dashboard, HollowMoon, HotCorners and Media.
+- Dashboard's ruleset gains dismiss-stale.
+- It creates 5 rulesets.
+- Batch 2 is PluginKit.
+
+The organization now has 12 unarchived `SubZeroDev.*` repositories, not the 11 in the brief. FileManager.Releases moved there from The-Running-Dev around 2026-12-12, outside this repository; its old name redirects. S5.2 now counts six repositories without a ruleset.
 Delivers: Every SubZeroDev repository in the organization is managed with the same standard
 as my own.
 
@@ -533,7 +542,7 @@ Acceptance:
   - S5.1 Every unarchived `SubZeroDev.*` repository under AbsoluteZeroDev has a YAML file
     and an adoption record.
   - S5.2 Each has an `active` `Main` ruleset that verifies. The six that had one keep their
-    ruleset id: Infra, Dashboard, Media, HollowMoon, Cleaner and HotCorners. The five that
+    ruleset id: Infra, Dashboard, Media, HollowMoon, Cleaner and HotCorners. The six that
     had none got one through the missing-ruleset path.
   - S5.3 `tofu plan` reports no changes.
 Out of scope: organization-level settings, members, teams, organization rulesets.
