@@ -142,6 +142,17 @@
     },
     {
       "owner": "AbsoluteZeroDev",
+      "name": "SubZeroDev.FileManager",
+      "id": 1437093359,
+      "main_ruleset_id": null,
+      "previous_ruleset_ids": [],
+      "checks": [],
+      "pins": {},
+      "reductions": [],
+      "initialise_main": false
+    },
+    {
+      "owner": "AbsoluteZeroDev",
       "name": "SubZeroDev.FileManager.Releases",
       "id": 1453298980,
       "main_ruleset_id": null,
@@ -320,6 +331,17 @@
       "initialise_main": false
     },
     {
+      "owner": "AbsoluteZeroDev",
+      "name": "SubZeroDev.Notes",
+      "id": 1433633979,
+      "main_ruleset_id": null,
+      "previous_ruleset_ids": [],
+      "checks": [],
+      "pins": {},
+      "reductions": [],
+      "initialise_main": false
+    },
+    {
       "owner": "The-Running-Dev",
       "name": "SubZeroDev.PSGenerator",
       "id": 1309286960,
@@ -464,6 +486,17 @@
       "initialise_main": false
     },
     {
+      "owner": "AbsoluteZeroDev",
+      "name": "SubZeroDev.Presentation",
+      "id": 1482139086,
+      "main_ruleset_id": null,
+      "previous_ruleset_ids": [],
+      "checks": [],
+      "pins": {},
+      "reductions": [],
+      "initialise_main": true
+    },
+    {
       "owner": "The-Running-Dev",
       "name": "SubZeroDev.Runners",
       "id": 1440083489,
@@ -478,6 +511,17 @@
       "owner": "The-Running-Dev",
       "name": "SubZeroDev.ServiceContract",
       "id": 1320753971,
+      "main_ruleset_id": null,
+      "previous_ruleset_ids": [],
+      "checks": [],
+      "pins": {},
+      "reductions": [],
+      "initialise_main": false
+    },
+    {
+      "owner": "AbsoluteZeroDev",
+      "name": "SubZeroDev.Settings",
+      "id": 1489937543,
       "main_ruleset_id": null,
       "previous_ruleset_ids": [],
       "checks": [],

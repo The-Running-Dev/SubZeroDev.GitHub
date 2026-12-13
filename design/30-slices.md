@@ -345,7 +345,15 @@ Out of scope: transfers, adopting other AbsoluteZeroDev repositories, an owner o
 
 ## S3 — Move the private repositories to AbsoluteZeroDev and adopt them
 Status: todo
-Blocked by: a separate execution assignment for the live criteria (S3.18): the four transfers and S3.14, then the adoptions under AbsoluteZeroDev with S3.4 and S3.5, which write `repositories/AbsoluteZeroDev/` and `config/adoptions.json`. Everything else is built and tested.
+Blocked by: the live `adopt:apply` of the four adoptions below, after the owner's yes, then S3.5.
+Transferred 2026-12-13 under the execution assignment S3.18 asks for, the operator typing each source id at a terminal (D9). S3.14 holds:
+- Presentation, Notes, Settings and FileManager are each readable under AbsoluteZeroDev with its `source_id` and `visibility: private`.
+- Each phase file is `verified`, and the compare reported no differences.
+S3.4 holds: FileManager still has its `release` environment with the same secret names (RELEASE_APP_PRIVATE_KEY, UPDATER_PACKAGE_SIGNING_KEY) and the same variable name (RELEASE_APP_CLIENT_ID).
+Adoption prepared 2026-12-13 under AbsoluteZeroDev: the 4 YAML files and records.
+- None has a ruleset or classic protection.
+- The plan imports 4, adds 4 `Main` rulesets and changes 4 repositories to the standard settings.
+- Presentation is branchless, so its apply first creates `README.md` (`initialiseMain`).
 Built 2026-12-12: S3.2, S3.12, S3.13, S3.15, S3.16 and S3.17 pass in fixtures (`tests/transfer-repository.test.ts`, and the branchless cases in `tests/adopt-repository.test.ts`). S3.11 ran live and read-only: `config/transfers.json` lists FileManager (1437093359), Settings (1489937543), Notes (1433633979) and Presentation (1482139086), from The-Running-Dev to AbsoluteZeroDev, each with an empty `accept`. The S3.15 fixture found that a `main` another writer pushed after prepare passed as the run's own first commit; `adopt:apply` now writes `applying` before that commit and treats a new `main` as its own only from then on.
 Delivers: My four private repositories end up in the organization, where rulesets work on
 private repositories. A durable record shows where each move stands and anything it
@@ -454,8 +462,7 @@ Out of scope: renaming, changing visibility, transferring public repositories, u
 local clones' remotes.
 
 ## S4 — Adopt the remaining The-Running-Dev repositories
-Status: todo
-Blocked by: S3's live transfers (S3.18). S4.8 also needs FileManager, Notes, Presentation and Settings to leave The-Running-Dev. Every other S4 criterion holds.
+Status: done
 Batch 1 of 4 prepared 2026-12-13: AgentKit, Journal, Platform, ServiceContract, PluginContract, Plugins.GitHub, PSGenerator, WinGet, Workspace and Adventures. The plan imports 10 repositories and 6 `Main` rulesets and creates 4. Every required check was `Observed` from app 15368, and no record lists a reduction. S4.2 holds in the prepared YAML. S4.8 also needs the four private repositories moved out by S3.
 Batch 1 applied 2026-12-13. All 10 are `Adopted` with `Main` verified. The new rulesets are 29406692 (Adventures), 29406710 (AgentKit), 29406753 (PluginContract) and 29406776 (ServiceContract). Classic protection was removed on AgentKit, Journal, Platform, PluginContract, Plugins.GitHub, PSGenerator and ServiceContract. S4.3 holds: all eight return 404 "Branch not protected". `tofu plan` then reported no changes.
 Batch 2 of 4 prepared 2026-12-13: Adventures.Content, Automation, Automation.Acceptance, com, Data.Json, DockerWatchDog, Edge, GameOfLife, Gitea and GitService. None requires a check, and no record lists a reduction. Automation.Acceptance keeps its own `Protect main` ruleset (29369615), which is reported as retained.
@@ -477,6 +484,10 @@ Criteria checked 2026-12-13, after batch 4:
   - 33 adopted, each with YAML, a record and progress `complete`;
   - the excluded ExecutionProof-20261109;
   - FileManager, Notes, Presentation and Settings, which S3 moves to AbsoluteZeroDev.
+Done 2026-12-13, after S3 moved the four private repositories to AbsoluteZeroDev. S4.8 holds: a live read finds 38 unarchived `SubZeroDev.*` repositories under The-Running-Dev:
+- 4 `preexisting`;
+- 33 adopted with progress `complete`;
+- the excluded ExecutionProof-20261109.
 Delivers: Every public SubZeroDev repository I own is managed and carries the checks and the
 stricter settings it had before, with no classic protection left on any of them, and I know
 which of those checks may no longer be produced.
