@@ -429,6 +429,17 @@
       "initialise_main": false
     },
     {
+      "owner": "AbsoluteZeroDev",
+      "name": "SubZeroDev.PluginKit",
+      "id": 1491387760,
+      "main_ruleset_id": null,
+      "previous_ruleset_ids": [],
+      "checks": [],
+      "pins": {},
+      "reductions": [],
+      "initialise_main": false
+    },
+    {
       "owner": "The-Running-Dev",
       "name": "SubZeroDev.Plugins.GitHub",
       "id": 1315535336,

@@ -1,0 +1,3 @@
+description: 'Reusable .NET host and author packages for SubZeroDev PluginContract app-extension plugins'
+visibility: public
+auto_init: false
