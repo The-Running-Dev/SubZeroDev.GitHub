@@ -529,6 +529,8 @@ Batch 1 of 2 prepared 2026-12-13:
 - Batch 2 is PluginKit.
 
 The organization now has 12 unarchived `SubZeroDev.*` repositories, not the 11 in the brief. FileManager.Releases moved there from The-Running-Dev around 2026-12-12, outside this repository; its old name redirects. S5.2 now counts six repositories without a ruleset.
+Batch 1 applied 2026-12-13. All 10 are `Adopted` with `Main` verified, and none had classic protection. Cleaner, Dashboard, HollowMoon, HotCorners and Media keep their ruleset ids. The new rulesets are 29419757 (Architecture), 29419952 (FileManager.Releases), 29420155 (Licensing), 29420163 (Licensing.Distribution) and 29420208 (Platform.Updater). `tofu plan` then reported no changes.
+Batch 2 of 2 prepared 2026-12-13: PluginKit. It requires no check, lists no reduction and gets a new `Main` ruleset.
 Delivers: Every SubZeroDev repository in the organization is managed with the same standard
 as my own.
 
