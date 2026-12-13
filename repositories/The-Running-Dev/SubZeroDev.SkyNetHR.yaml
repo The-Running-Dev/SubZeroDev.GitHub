@@ -1,0 +1,3 @@
+description: 'Self-hosted browser console driving a coding agent CLI (Claude Code, eventually Codex) for a small group of trusted operators.'
+visibility: public
+auto_init: false

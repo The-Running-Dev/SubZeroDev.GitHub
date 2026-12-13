@@ -1,0 +1,3 @@
+description: 'Disposable binary-only integration fixture for SubZeroDev.Platform.Updater; not an end-user application.'
+visibility: public
+auto_init: false
