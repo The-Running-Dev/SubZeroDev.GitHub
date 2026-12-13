@@ -455,6 +455,7 @@ local clones' remotes.
 
 ## S4 — Adopt the remaining The-Running-Dev repositories
 Status: todo
+Blocked by: S3's live transfers (S3.18). S4.8 also needs FileManager, Notes, Presentation and Settings to leave The-Running-Dev. Every other S4 criterion holds.
 Batch 1 of 4 prepared 2026-12-13: AgentKit, Journal, Platform, ServiceContract, PluginContract, Plugins.GitHub, PSGenerator, WinGet, Workspace and Adventures. The plan imports 10 repositories and 6 `Main` rulesets and creates 4. Every required check was `Observed` from app 15368, and no record lists a reduction. S4.2 holds in the prepared YAML. S4.8 also needs the four private repositories moved out by S3.
 Batch 1 applied 2026-12-13. All 10 are `Adopted` with `Main` verified. The new rulesets are 29406692 (Adventures), 29406710 (AgentKit), 29406753 (PluginContract) and 29406776 (ServiceContract). Classic protection was removed on AgentKit, Journal, Platform, PluginContract, Plugins.GitHub, PSGenerator and ServiceContract. S4.3 holds: all eight return 404 "Branch not protected". `tofu plan` then reported no changes.
 Batch 2 of 4 prepared 2026-12-13: Adventures.Content, Automation, Automation.Acceptance, com, Data.Json, DockerWatchDog, Edge, GameOfLife, Gitea and GitService. None requires a check, and no record lists a reduction. Automation.Acceptance keeps its own `Protect main` ruleset (29369615), which is reported as retained.
@@ -463,6 +464,19 @@ Batch 3 of 4 prepared 2026-12-13: HollowMoon.Releases, HotCorners.Releases, Medi
 Batch 3 applied 2026-12-13. All 10 are `Adopted` with `Main` verified, and none had classic protection. The new rulesets are 29408006, 29408019, 29408040, 29408070, 29408102 and 29408155. `tofu plan` then reported no changes.
 Batch 4 of 4 prepared 2026-12-13: Uptime. It requires no check, lists no reduction and gets a new `Main` ruleset.
 S4.9 count corrected 2026-12-13: the 2026-12-12 survey output lists 10 `Main` rulesets that allow only squash and rebase, not 11. They are on Adventures.Content, com, Data.Json, GameEngine, Journal, Platform, Platform.UI.LandingPage, Plugins.GitHub, PSGenerator and Workspace. Each one's pre-adoption snapshot shows the narrower set, and all 10 are live as `squash+rebase`. The strict-check six are GameEngine, Journal, Platform, PluginContract, Plugins.GitHub and PSGenerator.
+Batch 4 applied 2026-12-13. Uptime is `Adopted` with `Main` verified (new ruleset 29410219) and had no classic protection. `tofu plan` then reported no changes, so S4.6 holds and no record is pending.
+Criteria checked 2026-12-13, after batch 4:
+- S4.2: holds in the YAML.
+- S4.3: holds since batch 1.
+- S4.4: no batch left more than 10 records pending, and no verify failed.
+- S4.6: holds.
+- S4.7: every check in all four batches was `Observed` from the app its YAML pins, so none goes to `design/90-decisions.md`.
+- S4.9: holds. The 6 strict-check repositories and the 10 `squash+rebase` `Main` rulesets are kept, and no record lists a reduction.
+- S4.8: fails only on 4 repositories. The live read of the 42 unarchived `SubZeroDev.*` repositories under The-Running-Dev finds:
+  - 4 `preexisting`;
+  - 33 adopted, each with YAML, a record and progress `complete`;
+  - the excluded ExecutionProof-20261109;
+  - FileManager, Notes, Presentation and Settings, which S3 moves to AbsoluteZeroDev.
 Delivers: Every public SubZeroDev repository I own is managed and carries the checks and the
 stricter settings it had before, with no classic protection left on any of them, and I know
 which of those checks may no longer be produced.
