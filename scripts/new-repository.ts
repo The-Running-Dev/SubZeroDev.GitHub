@@ -22,6 +22,7 @@
 // `complete` and appends a full adoption record to config/adoptions.json (D22), so
 // check:adoption accepts the repository and adopt:rebind can recover its Main ruleset. With
 // --path both are written before main is pushed. Commit the YAML and the record together.
+// A run that stops after the apply and before the record is repaired by adopt:record (D25).
 //
 // With --path, the repository is created empty, the ruleset is applied disabled, the
 // local main branch is pushed, and the ruleset is then switched to active.
@@ -39,7 +40,7 @@
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { assertNoAdoptionPending, writeProgress } from './adopt-repository.ts';
+import { assertNoAdoptionPending } from './adopt-repository.ts';
 import type { Context } from './lib/context.ts';
 import { defaultContext } from './lib/context.ts';
 import { AdoptionError, fail } from './lib/errors.ts';
@@ -48,7 +49,7 @@ import { choiceOption, listOption, parseOptions, requiredOption } from './lib/op
 import { assertNonDestructivePlan, assertTargetScopedPlan } from './lib/plan-guard.ts';
 import type { Phase, Plan } from './lib/plan-guard.ts';
 import type { ProcessOptions } from './lib/process.ts';
-import { assertNotExcluded, definitionPath, ownerOption, owners, readAdoptions, readExclusions, writeAdoptions } from './lib/owners.ts';
+import { assertNotExcluded, definitionPath, ownerOption, owners, readAdoptions, readExclusions } from './lib/owners.ts';
 import type { AdoptionRecord, Owner } from './lib/owners.ts';
 import { assertName } from './lib/project.ts';
 import { defaultOwner, nugetPolicyLines } from './lib/publishing.ts';
@@ -56,6 +57,7 @@ import { acquireRunLock, defaultMachine } from './lib/run-lock.ts';
 import type { Machine } from './lib/run-lock.ts';
 import { isMain, main, writeJson } from './lib/runtime.ts';
 import { repositoryYaml } from './lib/yaml.ts';
+import { writeCreatedRecord } from './record-repository.ts';
 
 export interface RepositoryOptions {
   name: string;
@@ -200,8 +202,7 @@ export function createRepositoryLocked(options: RepositoryOptions, ctx: Context)
   });
 
   // The record says what was created: GitHub's id, the Main ruleset from the state, and the
-  // YAML's required checks (D22). Progress comes first: a progress file with no record is
-  // harmless, while a record with no progress stops every plain plan.
+  // YAML's required checks (D22).
   const recordCreated = (): CreatedOutput => {
     // Keyed by name, unique across owners; each value also names its owner.
     const outputs = JSON.parse(tofu(['output', '-json', 'repositories'])) as Record<string, CreatedOutput>;
@@ -214,10 +215,7 @@ export function createRepositoryLocked(options: RepositoryOptions, ctx: Context)
       main_ruleset_id: output.ruleset_id !== null && Number.isInteger(rulesetId) && rulesetId > 0 ? rulesetId : null,
       previous_ruleset_ids: [], checks: (options.requiredChecks ?? []).map(checkFrom), pins: {}, reductions: [], initialise_main: false,
     };
-    writeProgress(ctx, owner, name, 'complete');
-    const latest = readAdoptions(root);
-    latest.adoptions = [...latest.adoptions, record].sort((a, b) => a.name < b.name ? -1 : 1);
-    writeAdoptions(root, latest);
+    writeCreatedRecord(ctx, record);
     recorded = true;
     ctx.log.success(`${name}: adoption record written; commit ${definition} and config/adoptions.json together.`);
     return output;
@@ -267,7 +265,8 @@ export function createRepositoryLocked(options: RepositoryOptions, ctx: Context)
       const progress = mainPushed
         ? 'Creation apply and main push completed; ruleset activation did not complete.'
         : creationApplied
-          ? recorded ? 'Creation apply completed; main push did not complete.' : 'Creation apply completed; the adoption record was not written.'
+          ? recorded ? 'Creation apply completed; main push did not complete.'
+            : `Creation apply completed; the adoption record was not written. Run npm run adopt:record -- --owner ${owner} --name ${name}.`
           : applyStarted
             ? 'Creation apply did not complete and may have partially changed remote resources.'
             : 'No apply ran.';

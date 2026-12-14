@@ -116,7 +116,11 @@ The repository is created under The-Running-Dev, in `repositories/The-Running-De
 node scripts/new-repository.ts --name SubZeroDev.Thing --owner AbsoluteZeroDev --visibility private
 ```
 
-The script records each repository it creates in `config/adoptions.json`, with its GitHub id and `Main` ruleset id, so `check:adoption` covers it like an adopted one.
+The script records each repository it creates in `config/adoptions.json`, with its GitHub id and `Main` ruleset id, so `check:adoption` covers it like an adopted one. If a run stops after its apply and before the record, write the record with `npm run adopt:record`, which changes nothing on GitHub or in the state ([recovery](/recovery)):
+
+```bash
+npm run adopt:record -- --owner The-Running-Dev --name SubZeroDev.Thing
+```
 
 Every saved plan is checked immediately before apply: creation must create only the
 named repository and its `Main` ruleset; after pushing `main`, activation may only
