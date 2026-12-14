@@ -643,7 +643,7 @@ Out of scope: scheduling the check in CI (the state is local), an owner option f
 `new-repository` / `new-project`.
 
 ## S7 — Record the repositories the scripts create
-Status: todo
+Status: done
 Delivers: The owner can create a repository with `new-repository` or `new-project` and
 have the adoption check accept it straight away, and recover its `Main` ruleset the same
 way as an adopted repository.

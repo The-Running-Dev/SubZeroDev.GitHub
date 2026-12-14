@@ -18,7 +18,7 @@ import { definitionPath, readAdoptions, writeAdoptions } from '../scripts/lib/ow
 import type { AdoptionRecord } from '../scripts/lib/owners.ts';
 import { emptyProtection, standardRules } from '../scripts/lib/protection.ts';
 import type { RepositoryProtection } from '../scripts/lib/protection.ts';
-import { adoptionYaml, readDefinitionProtection } from '../scripts/lib/yaml.ts';
+import { adoptionYaml, readDefinitionProtection, repositoryYaml } from '../scripts/lib/yaml.ts';
 import {
   classicFor, createWorld, engineRepository, host, organization, owner, readJsonFile, repositoryAddress, rulesetAddress, writeJson,
 } from './adoption-fakes.ts';
@@ -56,8 +56,9 @@ function record(overrides: Partial<AdoptionRecord> = {}): AdoptionRecord {
 
 // 4 pre-existing repositories of The-Running-Dev, 1 adopted of AbsoluteZeroDev and 1 excluded,
 // each as the adoption leaves it (S6.8).
-function convergedWorld(t: TestContext): World {
+function convergedWorld(t: TestContext, extra: Array<[FakeRepository, FakeRuleset[]]> = []): World {
   const repositories: Array<[FakeRepository, FakeRuleset[]]> = [
+    ...extra,
     ...preexisting.map((name, index): [FakeRepository, FakeRuleset[]] =>
       [engineRepository({ id: 1100 + index, name, classic: null }), [standardRuleset(1200 + index, index ? [] : checks, {})]]),
     [engineRepository({ id: 2001, name: adopted, owner: organization, classic: null }), [standardRuleset(3001, checks, strict)]],
@@ -122,6 +123,40 @@ describe('check:adoption on a converged world', () => {
     const world = convergedWorld(t);
     rmSync(snapshotPath(world.root, organization, adopted));
     assert.deepEqual(check(world), []);
+  });
+
+  // What new-repository leaves for a repository it created with --required-check build (D22).
+  function createdWorld(t: TestContext, recorded: boolean): World {
+    const name = 'SubZeroDev.Created';
+    const build = [requiredCheck('build', null)];
+    const world = convergedWorld(t, [[engineRepository({ id: 2101, name, description: null, homepage: null, topics: [], classic: null }), [standardRuleset(3101, build, {})]]]);
+    writeFileSync(definitionPath(world.root, owner, name),
+      repositoryYaml({ description: '', visibility: 'public', topics: [], requiredChecks: ['build'], pushedFromPath: false, publish: false }));
+    world.tofu.state.add(repositoryAddress(name)).add(rulesetAddress(name));
+    world.tofu.rulesetIds.set(name, 3101);
+    if (recorded) {
+      writeJson(progressPath(world.root, owner, name), { phase: 'complete', at: '2026-12-14T10:00:00Z', state_serial: 8 });
+      const adoptions = readAdoptions(world.root);
+      adoptions.adoptions.push(record({ owner, name, id: 2101, main_ruleset_id: 3101, checks: build }));
+      writeAdoptions(world.root, adoptions);
+    }
+    world.github.calls = [];
+    return world;
+  }
+
+  test('a created repository with its record, state and YAML and no snapshot gives no finding (S7.7)', (t) => {
+    const world = createdWorld(t, true);
+    assert.ok(!existsSync(snapshotPath(world.root, owner, 'SubZeroDev.Created')));
+    assert.deepEqual(check(world), []);
+  });
+
+  // It exists on GitHub and is in no list, so Undefined comes with it, as for any such repository.
+  test('the same created repository without its record gives RecordMissing (S7.7)', (t) => {
+    const world = createdWorld(t, false);
+    assert.deepEqual(check(world), [
+      { kind: 'Undefined', owner, name: 'SubZeroDev.Created' },
+      { kind: 'RecordMissing', owner, name: 'SubZeroDev.Created' },
+    ]);
   });
 
   test('the command prints the report and exits 0', (t) => {

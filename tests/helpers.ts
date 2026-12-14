@@ -35,6 +35,7 @@ export function stateHostRoot(root: string): string {
   writeFileSync(join(root, '.adoption', 'host.json'),
     `${JSON.stringify({ host: hostname(), since: '2026-12-01T00:00:00Z', state_serial: null, state_lineage: null })}\n`);
   writeFileSync(join(root, 'config', 'adoptions.json'), `${JSON.stringify({ preexisting: [], adoptions: [] })}\n`);
+  writeFileSync(join(root, 'config', 'adoption-exclusions.json'), `${JSON.stringify({ repositories: [] })}\n`);
   return root;
 }
 
@@ -112,16 +113,26 @@ export interface TofuMock {
   // to the exit code they fail with.
   exitCodes: Record<string, number>;
   ghCalls: number;
+  // The `gh api` paths read, each with the GH_TOKEN it was given.
+  apiCalls: Array<{ path: string; token: string | undefined }>;
   repositoryName: string;
   cloneUrl: string;
   ghToken: string;
+  // What GitHub answers for repos/The-Running-Dev/<repositoryName>: its id and full_name.
+  repositoryId: number;
+  fullName: string | undefined;
+  // What `output -json repositories` gives repositoryName: its owner and Main ruleset id.
+  outputOwner: string;
+  rulesetId: number | string | null;
   commands(): string[];
 }
 
 // Records every tofu call with its subcommand, arguments, and the bootstrap variable it
 // was given. `plan` saves its resource_changes as plan JSON under its -out path, so show
 // and apply record the exact saved plan; `output` returns cloneUrl as the http_clone_url
-// of repositoryName, owned by The-Running-Dev. `gh auth token` returns ghToken. graphify calls are recorded too:
+// of repositoryName, owned by outputOwner with Main ruleset rulesetId. `gh auth token` returns
+// ghToken; `gh api repos/The-Running-Dev/<repositoryName>` answers repositoryId and fullName,
+// and any other `gh api` path 404. graphify calls are recorded too:
 // `update .` writes graphify-out/GRAPH_REPORT.md and `hook install` appends the merge-driver
 // line to .gitattributes, as Graphify does. Every other command really runs.
 export function tofuMock(options: { repositoryName?: string; cloneUrl?: string } = {}): { mock: TofuMock; runner: Runner } {
@@ -133,9 +144,14 @@ export function tofuMock(options: { repositoryName?: string; cloneUrl?: string }
     savedPlans: new Map(),
     exitCodes: {},
     ghCalls: 0,
+    apiCalls: [],
     repositoryName: options.repositoryName ?? '',
     cloneUrl: options.cloneUrl ?? '',
     ghToken: 'test-token',
+    repositoryId: 4242,
+    fullName: undefined,
+    outputOwner: 'The-Running-Dev',
+    rulesetId: 3131,
     commands: () => mock.calls.map((call) => call.command),
   };
 
@@ -145,6 +161,17 @@ export function tofuMock(options: { repositoryName?: string; cloneUrl?: string }
     if (command === 'gh' && args[0] === 'auth' && args[1] === 'token') {
       mock.ghCalls += 1;
       return mock.exitCodes.gh ? result(mock.exitCodes.gh) : result(0, `${mock.ghToken}\n`);
+    }
+    if (command === 'gh' && args[0] === 'api') {
+      const path = args.at(-1)!;
+      mock.apiCalls.push({ path, token: processOptions.env?.GH_TOKEN });
+      if (mock.exitCodes['gh api']) return result(mock.exitCodes['gh api']);
+      const http = (status: number, body: unknown) => result(0, `HTTP/2.0 ${status} X\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(body)}`);
+      if (path !== `repos/The-Running-Dev/${mock.repositoryName}`) return http(404, { message: 'Not Found' });
+      return http(200, {
+        id: mock.repositoryId, name: mock.repositoryName, full_name: mock.fullName ?? `The-Running-Dev/${mock.repositoryName}`,
+        private: false, default_branch: 'main', permissions: { admin: true },
+      });
     }
     if (command === 'graphify') {
       const cwd = processOptions.cwd;
@@ -185,7 +212,9 @@ export function tofuMock(options: { repositoryName?: string; cloneUrl?: string }
         return result(0);
       }
       case 'show': return result(0, readFileSync(planPath!, 'utf8'));
-      case 'output': return result(0, JSON.stringify({ [mock.repositoryName]: { owner: 'The-Running-Dev', http_clone_url: mock.cloneUrl } }));
+      case 'output': return result(0, JSON.stringify({
+        [mock.repositoryName]: { owner: mock.outputOwner, http_clone_url: mock.cloneUrl, ruleset_id: mock.rulesetId },
+      }));
       default: return result(0);
     }
   };

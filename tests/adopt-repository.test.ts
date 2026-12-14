@@ -3,7 +3,7 @@
 // reaches GitHub, the real state or the real repositories/ folder.
 
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, test } from 'node:test';
 import type { TestContext } from 'node:test';
@@ -669,6 +669,27 @@ describe('adopt:rebind', () => {
     throwsCode(() => rebindAdoption(owner, name, world.ctx, world.machine), 'InvalidOption');
     assert.equal(world.tofu.state.has(rulesetAddress(name)), true);
     assert.equal(record(world).main_ruleset_id, 77);
+  });
+
+  // new-repository records a repository it created without a snapshot (D22).
+  test('takes a snapshot for a created repository that has none, before progress applying (S7.8)', (t) => {
+    const world = adopted(t);
+    rmSync(snapshotPath(world.root, owner, name));
+    world.github.rulesets.set(name, [mainRuleset(950)]);
+    const before = readFileSync(join(world.root, 'config', 'adoptions.json'), 'utf8');
+    // The snapshot's atomic write cannot create its temporary file, so the run stops there.
+    mkdirSync(`${snapshotPath(world.root, owner, name)}.adopt-tmp`);
+    assert.throws(() => rebindAdoption(owner, name, world.ctx, world.machine));
+    assert.equal(readProgress(world.root, owner, name)?.phase, 'complete');
+    assert.equal(readFileSync(join(world.root, 'config', 'adoptions.json'), 'utf8'), before);
+    rmSync(`${snapshotPath(world.root, owner, name)}.adopt-tmp`, { recursive: true });
+
+    assert.deepEqual(rebindAdoption(owner, name, world.ctx, world.machine), { old: 77, current: 950 });
+    assert.equal(snapshotFor(world).classic_protection, null);
+    assert.equal(readProgress(world.root, owner, name)?.phase, 'applying');
+    const [report] = apply(world);
+    assert.equal(report.result, 'Adopted');
+    assert.equal(world.tofu.rulesetIds.get(name), 950);
   });
 
   test('refuses what has nothing to rebind', (t) => {
