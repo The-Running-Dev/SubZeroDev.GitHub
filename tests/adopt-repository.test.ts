@@ -623,6 +623,41 @@ describe('adopt:rebind', () => {
     assert.equal(world.tofu.rulesetIds.get(name), 900);
   });
 
+  // A plan refreshes in memory only, so after a delete on GitHub the state still names the
+  // old ruleset until something writes the state; rebind removes that stale address itself.
+  test('removes a deleted Main ruleset the state still holds, and apply creates one', (t) => {
+    const world = adopted(t);
+    world.github.rulesets.set(name, []);
+    assert.deepEqual(rebindAdoption(owner, name, world.ctx, world.machine), { old: 77, current: null });
+    assert.ok(world.tofu.calls.some((call) => call.args.join(' ') === `state rm ${rulesetAddress(name)}`));
+    assert.equal(world.tofu.state.has(rulesetAddress(name)), false);
+    assert.equal(record(world).main_ruleset_id, null);
+    assert.deepEqual(record(world).previous_ruleset_ids, [77]);
+    assert.equal(apply(world)[0].result, 'Adopted');
+    assert.equal(world.tofu.rulesetIds.get(name), 900);
+  });
+
+  test('removes a replaced Main ruleset the state still holds, and apply imports the new one', (t) => {
+    const world = adopted(t);
+    world.github.rulesets.set(name, [mainRuleset(950)]);
+    assert.deepEqual(rebindAdoption(owner, name, world.ctx, world.machine), { old: 77, current: 950 });
+    assert.equal(world.tofu.state.has(rulesetAddress(name)), false);
+    assert.equal(apply(world)[0].result, 'Adopted');
+    assert.equal(world.tofu.rulesetIds.get(name), 950);
+  });
+
+  test('refuses to remove a state ruleset GitHub still has, or one whose id the state does not give', (t) => {
+    const world = adopted(t);
+    const kept = mainRuleset(77);
+    kept.name = 'Old Main';
+    world.github.rulesets.set(name, [kept, mainRuleset(950)]);
+    throwsCode(() => rebindAdoption(owner, name, world.ctx, world.machine), 'InvalidOption');
+    world.tofu.queue('output', { stdout: '{}' });
+    throwsCode(() => rebindAdoption(owner, name, world.ctx, world.machine), 'InvalidOption');
+    assert.equal(world.tofu.state.has(rulesetAddress(name)), true);
+    assert.equal(record(world).main_ruleset_id, 77);
+  });
+
   test('refuses what has nothing to rebind', (t) => {
     const world = createWorld(t);
     throwsCode(() => rebindAdoption(owner, name, world.ctx, world.machine), 'InvalidOption');

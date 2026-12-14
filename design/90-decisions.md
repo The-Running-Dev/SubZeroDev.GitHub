@@ -4,6 +4,30 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 
 Once the entries pass 64 KiB, `node tools/decisions.ts --rotate` moves the oldest word for word into `design/decisions/` and lists every entry in an `## Index` here; `--show "<words>"` prints an archived one.
 
+## 2026-12-14 — D20 Rebind removes a deleted `Main` ruleset from the state
+
+Status: decided during the S6.9 live run, under the owner's go-ahead to run S6.9.
+
+Context: S6.9 deleted the probe repository's `Main` ruleset on GitHub. The design assumed
+the provider drops a ruleset from the state on a 404. It does so only in memory: a plan
+refreshes without writing the state, so the address stayed. `check:adoption` reported
+`BindingLost`, but `adopt:apply` reported the probe `AlreadyAdopted` and changed nothing,
+and `adopt:rebind` refused because the address was still in the state. Nothing could
+recover the binding except a plain `tofu apply`, which also applies every other drift.
+
+Chosen: `adopt:rebind` reads the id the state holds from the `repositories` output. Only
+when GitHub answers 404 for that id does it run `tofu state rm` on that one ruleset
+address, then record the live `Main` id or `null` as before. `adopt:apply` then imports or
+creates `Main` within its guard. A ruleset that still exists on GitHub is never removed.
+
+Rejected:
+- **`adopt:apply` detects the deleted ruleset itself:** apply runs from `origin/main` and
+  never changes a record, so the old id would stay in `main_ruleset_id` with no trace in
+  `previous_ruleset_ids`; rebind already keeps that history through a pull request.
+- **`tofu apply -refresh-only`:** it writes every refreshed value in the state for all
+  repositories, not only the deleted ruleset.
+- **A plain `tofu apply`:** applies every pending drift, outside the adoption guard.
+
 ## 2026-12-12 — D19 S1.32 moves to S6
 
 Status: decided by the owner after S1's live run.
