@@ -344,8 +344,7 @@ Out of scope: transfers, adopting other AbsoluteZeroDev repositories, an owner o
 `new-repository` / `new-project`.
 
 ## S3 — Move the private repositories to AbsoluteZeroDev and adopt them
-Status: todo
-Blocked by: the live `adopt:apply` of the four adoptions below, after the owner's yes, then S3.5.
+Status: done
 Transferred 2026-12-13 under the execution assignment S3.18 asks for, the operator typing each source id at a terminal (D9). S3.14 holds:
 - Presentation, Notes, Settings and FileManager are each readable under AbsoluteZeroDev with its `source_id` and `visibility: private`.
 - Each phase file is `verified`, and the compare reported no differences.
@@ -354,6 +353,10 @@ Adoption prepared 2026-12-13 under AbsoluteZeroDev: the 4 YAML files and records
 - None has a ruleset or classic protection.
 - The plan imports 4, adds 4 `Main` rulesets and changes 4 repositories to the standard settings.
 - Presentation is branchless, so its apply first creates `README.md` (`initialiseMain`).
+Done 2026-12-14: the adoption is applied, and all four are `Adopted` with `Main` verified and progress `complete`. None had classic protection.
+- S3.5 holds. FileManager (29476793), Notes (29476851) and Settings (29476954) each have one `active` `Main` ruleset.
+- Presentation (29476903) has one too, on the `main` its apply created.
+- `tofu plan` then reported no changes.
 Built 2026-12-12: S3.2, S3.12, S3.13, S3.15, S3.16 and S3.17 pass in fixtures (`tests/transfer-repository.test.ts`, and the branchless cases in `tests/adopt-repository.test.ts`). S3.11 ran live and read-only: `config/transfers.json` lists FileManager (1437093359), Settings (1489937543), Notes (1433633979) and Presentation (1482139086), from The-Running-Dev to AbsoluteZeroDev, each with an empty `accept`. The S3.15 fixture found that a `main` another writer pushed after prepare passed as the run's own first commit; `adopt:apply` now writes `applying` before that commit and treats a new `main` as its own only from then on.
 Delivers: My four private repositories end up in the organization, where rulesets work on
 private repositories. A durable record shows where each move stands and anything it
