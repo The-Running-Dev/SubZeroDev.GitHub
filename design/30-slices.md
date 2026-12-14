@@ -569,9 +569,13 @@ Acceptance:
 Out of scope: organization-level settings, members, teams, organization rulesets.
 
 ## S6 — Prove the definition of done and document it
-Status: todo
-Blocked by: S6.9: creating the disposable repository under The-Running-Dev, deleting and recreating its `Main` ruleset, and the applies against the production state need a separate execution assignment. Everything else is built and tested.
+Status: done
 Built 2026-12-14: S6.2, S6.5, S6.6 and S6.8 pass in fixtures (`tests/check-adoption.test.ts`); so do the `BindingLost` cases of S6.9 for a deleted, replaced or unrecorded `Main` ruleset. S6.7: the adoption page (`docs/docs/14-adoption-and-transfer.md`), the operations page and the recovery page (`docs/docs/15-recovery.md`) pass the documentation gate; the site build runs in CI. S6.1 passed live 2026-12-14: the first run exited `AdoptionDrift` with the single finding `Undefined AbsoluteZeroDev/SubZeroDev.Licensing.Server` (id 1496345546, public, empty, created that day); the owner chose to adopt it, `adopt:apply` imported it, created `Main` (29484451) and gave `main` its first commit (1 imported, 1 added, 1 changed, 0 destroyed), and `npm run check:adoption` then exited 0 with no findings. A repository created by `new-repository` / `new-project` would be reported the same way (contract U7).
+S6.9 passed live 2026-12-14 on the disposable `The-Running-Dev/SubZeroDev.RecoveryProbe` (id 1496497925, adopted in #98 with `Main` 29488248):
+- Deleted `Main`: `check:adoption` reported `BindingLost`, but `adopt:apply` alone reported `AlreadyAdopted`, because a plan refreshes only in memory and the deleted ruleset stayed in the state. D20 (#99, #100) makes `adopt:rebind` remove a ruleset that GitHub no longer has from the state, taking the old id from the state when the record has none. After the rebind, `adopt:apply` was refused (`PlanRefused`) over a `subzerodev-releases` bypass actor added by hand to Licensing.Server's `Main` (29484451). At the owner's direction the bypass was removed, and `adopt:apply` then created `Main` 29493783; `check:adoption` exited 0.
+- Recreated `Main`: 29493783 was deleted and recreated by hand from its own body as 29494501. `check:adoption` reported `PlanNotEmpty` and `BindingLost` (recorded 29493783, live 29494501). `adopt:rebind` (#101) removed 29493783 from the state and recorded 29493783 → 29494501 in `previous_ruleset_ids`, with `checks` unchanged. After merge, `adopt:apply` imported 29494501 (1 imported, 0 added, 0 changed) and verified it; `check:adoption` exited 0 and a plain plan showed no changes.
+- A plain `tofu plan` never imported: after the deletion and after the recreation it planned only a creation, and while the adoption was `applying` the `AdoptionPending` precondition refused it.
+- The probe was then archived through #102: the plan destroyed only its repository and ruleset, `archive_on_destroy` archived it, and `check:adoption` exited 0 with a plain plan showing no changes.
 Delivers: Anyone running the repository on the state host can check in one command that
 adoption is complete and stays complete, and the docs explain both owners, adoption,
 transfer and recovery.
@@ -626,7 +630,7 @@ Acceptance:
   - S6.9 *(was S1.32, pass-2 F10, D19; disposable repository)* In a disposable
     repository under The-Running-Dev, three cases:
     - deleting the managed `Main` ruleset leads `check:adoption` to report
-      `BindingLost`, and `adopt:apply` creates a new one;
+      `BindingLost`, and `adopt:rebind` then `adopt:apply` (D20) creates a new one;
     - recreating a `Main` ruleset with a new id, then `adopt:rebind`, records old → new in
       `previous_ruleset_ids` and leaves `checks` unchanged; after merge, `adopt:apply`
       imports the new id and verifies;
