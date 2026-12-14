@@ -4,6 +4,62 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 
 Once the entries pass 64 KiB, `node tools/decisions.ts --rotate` moves the oldest word for word into `design/decisions/` and lists every entry in an `## Index` here; `--show "<words>"` prints an archived one.
 
+## 2026-12-15 — D25 A separate adopt:record command repairs a stopped creation
+
+Status: chosen by the owner when contract U8 was designed.
+
+Context: a creation that stops after its apply but before its record leaves YAML and
+state without a record. `check:adoption` reports `RecordMissing`, `new-repository`
+refuses to run again because the YAML exists, and the recovery page's hand steps are the
+only fix.
+
+Chosen: `npm run adopt:record -- --owner <owner> --name <name>`, both required.
+- It runs under the run lock and refuses while an adoption is pending.
+- It refuses `Managed`, `Excluded` and `NotCreated` from the files alone.
+- It proves identity: GitHub's id must equal the state's `repo_id`, `full_name` must be
+  `<owner>/<name>`, and the `repositories` output must name the same owner.
+- It writes progress `complete`, then the record, through one `writeCreatedRecord` shared
+  with `new-repository`. `checks` come from the YAML.
+- It never plans, applies, pushes or writes to GitHub. `new-repository`'s stop message
+  names the command.
+
+Rejected:
+- **`new-repository --resume`:** resuming naturally continues to the push and activation,
+  and adds a third mode to `new-repository` and `new-project`.
+- **`check:adoption --fix`:** a read-only check that runs in CI would write files, and it
+  would repair every `RecordMissing` at once.
+- **GitHub's read alone as identity:** a repair runs later than the creation's apply, when
+  a renamed or recreated repository could answer under the name.
+- **A default owner:** a repair could reconcile the wrong owner's name.
+- **A copy of the record write in each command:** two copies could drift into two record
+  shapes.
+
+## 2026-12-15 — D24 Premises for repairing a stopped creation
+
+Status: premises confirmed by the owner ("Agree with all") when contract U8 was designed.
+
+Context: U8, a creation stopped between its apply and its record. It has never happened.
+
+Chosen:
+- The repair covers only a YAML whose repository the state holds, with no record. A
+  repository missing from the state stays `Undefined` / `RecordMissing` (D21 premise 3).
+- Identity is proved from GitHub, the state's `repo_id` and the `repositories` output;
+  anything else is `IdentityMismatch` and writes nothing.
+- It writes local files only. A stopped push or activation is finished separately, and
+  `checkAdoption` reports it once the record exists.
+- `checks` come from the YAML; the rest of the record is as D22.
+- Run lock, state host, no pending adoption, and a pull request with the YAML.
+- Strict: one named repository per run; a pre-existing, excluded or recorded name is
+  refused, and so is a progress file in any phase but `complete`.
+
+Refinement, recorded with the design: premise 6 as put to the owner refused any existing
+progress file. The design accepts one already at `complete`, because `new-repository`
+writes progress before the record, and a stop between the two leaves exactly that.
+
+Rejected: a broader repair that also adopts hand-made repositories, which would undo D21's
+premise 3; and a repair that finishes the push and activation, which would make a record
+repair a creation step.
+
 ## 2026-12-14 — D23 S8: new-project --local-only does not check visibility against the owner
 
 Status: chosen in the S8 build.
@@ -547,8 +603,8 @@ classic protection through a plan (would need a delete exception in the plan gua
 ## Open
 - **Owner decisions from pass 2:** none open. D8, D9 and D10 are decided (D11, D12, D13).
 - **Premises and approach:** all confirmed (D3, D11–D15).
-- **Design and contract:** contract Unresolved U6, and U8 (repair of a creation stopped
-  before its record). U2 and U7 are decided (D21, D22); U4 at S1.9.
+- **Design and contract:** contract Unresolved U6. U2 and U7 are decided (D21, D22), U8
+  (D24, D25); U4 at S1.9.
 - **AgentKit:** `/setup-project` must stage `config/adoptions.json`, pass `--owner` and
   read back under that owner (D21).
 - **Implementation-dependent:**

@@ -90,7 +90,7 @@ From `design/10-design.md`, which was revised after two red-team passes:
     progress `complete`.
   - **No orphan YAML:** no YAML outside the pre-existing set lacks an adoption record. A
     repository created by `new-repository` or `new-project` has one, written by that run
-    (D22).
+    (D22), or by `adopt:record` when that run stopped before it (D25).
   - **Classic protection:** no adopted repository's `main` has it.
   - **Verification:** each repository passes `verifyMainRules`.
   - **I2** holds.
@@ -102,8 +102,8 @@ From `design/10-design.md`, which was revised after two red-team passes:
   whose `HEAD` equals `origin/main` and whose tracked files are unmodified. *Maintained by:
   adopt apply.*
 - **I11 — One writer** *(D10, decided)*.
-  - **Scope:** adopt prepare, apply, rebind, takeover, transfer prepare, transfer, check,
-    `new-repository` and `new-project`.
+  - **Scope:** adopt prepare, apply, rebind, record, takeover, transfer prepare, transfer,
+    check, `new-repository` and `new-project`.
   - **Rules:** each of them refuses on any host other than the one named in
     `.adoption/host.json`, and in a linked git worktree. Each holds the run lock from start
     to finish.
@@ -293,7 +293,19 @@ export function createRepository(options: RepositoryOptions, ctx: Context, machi
 export function createRepositoryLocked(options: RepositoryOptions, ctx: Context): void;   // new-project, under its lock
 //   after a successful creation apply: progress `complete`, then the adoption record
 //   (owner, name, GitHub id, the state's Main ruleset id, checks from --required-check,
-//   previous_ruleset_ids [], pins {}, reductions [], initialise_main false)
+//   previous_ruleset_ids [], pins {}, reductions [], initialise_main false), through
+//   writeCreatedRecord; a stop before the record names `adopt:record` (D25)
+
+// adopt:record (D24, D25) — the record repair for a creation stopped before its record
+export interface RecordOptions { owner: Owner; name: string }   // both required; no default owner
+export function recordRepository(options: RecordOptions, ctx: Context, machine?: Machine): AdoptionRecord;
+//   under the run lock, after assertNoAdoptionPending; refuses Managed, Excluded, NotCreated
+//   from the files before any OpenTofu or GitHub call; proves identity from the state's
+//   repo_id, the repositories output and GitHub (IdentityMismatch); checks from the YAML;
+//   writes only progress and the record; never plans, applies, pushes or writes to GitHub
+export function writeCreatedRecord(ctx: Context, record: AdoptionRecord): void;
+//   progress `complete` with the current state serial, then the record appended in name
+//   order; shared by new-repository and adopt:record
 
 // scripts/lib/plan-guard.ts — changed (D21)
 export function assertTargetScopedPlan(plan: Plan, phase: 'Create' | 'Activate', owner: Owner, name: string,
@@ -373,6 +385,13 @@ npm run check:adoption
   - after the creation apply they write progress `complete` and an adoption record
     (D22); `config/adoptions.json` goes into the same pull request as the YAML;
   - `--capabilities` prints `{ targetScoped: true, owners: Owner[] }`.
+- **`adopt:record`** (D25): `npm run adopt:record -- --owner <owner> --name <name>`, both
+  required.
+  - It reconciles one creation stopped after its apply and before its record.
+  - It writes progress `complete` and the record, and nothing else.
+  - Its record goes into one pull request with the YAML.
+  - It accepts a progress file already at `complete`, and refuses any other phase
+    (`NotCreated`).
 
 ## Persisted schemas
 
@@ -402,7 +421,8 @@ npm run check:adoption
   - `preexisting` never grows.
   - `new-repository` appends an entry for each repository it creates, with
     `previous_ruleset_ids: []`, `pins: {}`, `reductions: []` and `initialise_main: false`
-    (D22). Its progress file is written first, at `complete`.
+    (D22). Its progress file is written first, at `complete`. `adopt:record` appends the
+    same entry for a creation stopped before it, with `checks` from the YAML (D25).
 - **`config/adoption-exclusions.json`** — committed.
   `{ "repositories": [{ "owner", "name", "id", "baseline": Baseline }] }`, where `Baseline`
   holds four parts:
@@ -461,19 +481,20 @@ One error class, `AdoptionError`, with a `code`; no bare `Error` from new code.
 | `StateRolledBack` | `assertStateHost` | the state's serial is below, or its lineage differs from, what the last run recorded | no | restore the state from Dropbox version history |
 | `RunLocked` | `acquireRunLock`, takeover | a live run holds the lock, or a run on another host does; another run is replacing a dead lock; the lock is unreadable | yes (same host) | wait, re-run; another host: takeover |
 | `Excluded` | `assertNotExcluded` | name in exclusion list | no | stop, report |
+| `NotCreated` | `adopt:record` | no YAML under the owner; a progress file in a phase other than `complete`; or no repository in the state at `moduleAddress(owner, name)` | no | stop; it is not a stopped creation, so follow the `Undefined` / `RecordMissing` guidance |
 | `NotFound` | `github.ts` | 404 on a repository or ruleset | no | stop; for prepare under AbsoluteZeroDev, run the transfer first |
 | `PlanForbidden` | `github.ts`, `new-repository` | 403 "Upgrade to GitHub Pro"; or `--visibility private` with The-Running-Dev | no | stop, report "transfer first"; a baseline records it as `unavailable`; `new-repository` writes nothing |
 | `RateLimited` | `github.ts` | 403/429 with rate-limit headers | yes, after reset | stop the run; re-run resumes |
 | `ApiFailed` | `github.ts` | any other non-2xx, including a 404 on protection that is not "Branch not protected" | yes | stop the run; re-run resumes |
-| `Managed` | prepare, transfer, `new-repository` | repository in state, or pre-existing; for `new-repository`, also an adoption record or a YAML under the other owner | no | stop; prepare reports `AlreadyAdopted` instead when its record is complete |
+| `Managed` | prepare, transfer, `new-repository`, `adopt:record` | repository in state, or pre-existing; for `new-repository` and `adopt:record`, also an adoption record or a YAML under the other owner | no | stop; prepare reports `AlreadyAdopted` instead when its record is complete |
 | `DefaultBranchNotMain` | prepare, verify | default branch name is not `main` | no | stop, report |
 | `ChecksConflict` | `unionChecks` | one context pinned two ways and not resolved by `--pin` | no | stop; owner re-runs prepare with `--pin` |
 | `ReductionNotApproved` | prepare, `assertAdoptionPlan` | a weakening not listed in `--reduce` / the record | no | stop; owner lists it or changes the YAML |
 | `DefinitionDiffers` | prepare | YAML or record exists and differs from what this run would write | no | stop; owner reconciles by hand |
 | `TooManyPending` | prepare | more than 10 records would be incomplete | no | stop; apply the pending ones first |
-| `AdoptionPending` | `new-repository`, `new-project`, plain plan | an adoption record is not complete, or a progress file is `applying` | no | run `adopt:apply` first |
+| `AdoptionPending` | `new-repository`, `new-project`, `adopt:record`, plain plan | an adoption record is not complete, or a progress file is `applying` | no | run `adopt:apply` first |
 | `NotOnMain` | apply | `HEAD` ≠ `origin/main` or tracked files modified | no | stop |
-| `IdentityMismatch` | prepare, apply, transfer, check, `new-repository` | repository id ≠ recorded id, or `full_name` ≠ the expected owner/name | no | stop, report both |
+| `IdentityMismatch` | prepare, apply, transfer, check, `new-repository`, `adopt:record` | repository id ≠ recorded id, or `full_name` ≠ the expected owner/name; for `adopt:record`, GitHub's id ≠ the state's `repo_id`, or the `repositories` output names another owner or none | no | stop, report both |
 | `BaselineChanged` | apply, `initialiseMain` | live protection or branch facts differ from the snapshot or from the pre-plan read | no | skip the repository, keep classic; `adopt:prepare --refresh` and a new pull request |
 | `InitFailed` | apply | initial commit rejected for another reason | yes | stop before planning; re-run |
 | `PlanRefused` | `assertAdoptionPlan`, check | plan breaks I5; for check, `tofu plan`, `show` or `output` fails other than on a canary | no | stop before apply, print the offending addresses; check prints OpenTofu's message |
@@ -511,6 +532,6 @@ One error class, `AdoptionError`, with a `code`; no bare `Error` from new code.
 - **U7** — *Settled (D22):* a repository created by `new-repository` / `new-project` gets
   a full adoption record and progress `complete` in the same run, so `checkAdoption`
   checks it as adopted.
-- **U8** — A creation that stops after its apply but before its record is written leaves
-  YAML and state without a record (`RecordMissing`). It is reconciled by hand today; a
-  repair command is not designed.
+- **U8** — *Settled (D24, D25):* a creation that stops after its apply but before its
+  record is written is reconciled by `adopt:record`, which proves the repository's identity
+  from the state and GitHub and writes the record `new-repository` would have written.
