@@ -310,6 +310,17 @@
     },
     {
       "owner": "AbsoluteZeroDev",
+      "name": "SubZeroDev.Licensing.Server",
+      "id": 1496345546,
+      "main_ruleset_id": null,
+      "previous_ruleset_ids": [],
+      "checks": [],
+      "pins": {},
+      "reductions": [],
+      "initialise_main": true
+    },
+    {
+      "owner": "AbsoluteZeroDev",
       "name": "SubZeroDev.Media",
       "id": 1435744769,
       "main_ruleset_id": 27046579,
