@@ -1,0 +1,60 @@
+---
+title: Recovery
+description: What to do when the state host is lost, the state is rolled back, a run stops, or a Main ruleset is recreated.
+---
+
+# Recovery
+
+Adoption keeps its working files on one machine, the state host, so each problem below is fixed there. Each command refuses with a named code; the sections are grouped by that code.
+
+## The state host is lost: `WrongHost`
+
+Only the host named in `.adoption/host.json` runs the adopt and transfer commands, `check:adoption`, `new-repository.ts` and `new-project.ts`, one at a time under `.adoption/run.lock`. A command on any other machine exits `WrongHost`.
+
+When the state host is gone for good, make the new machine the state host. At a terminal on it, in the primary checkout of this repository:
+
+```bash
+npm run adopt:takeover -- --from <old host>
+```
+
+Use `--from none` the first time, when there is no host file yet. The command:
+
+1. refuses without an interactive terminal (`ConfirmationRequired`);
+2. refuses while a Dropbox conflicted copy of the state or of `.adoption/` exists (`ConflictedCopy`);
+3. refuses while a run on this machine holds the lock (`RunLocked`);
+4. refuses when `.adoption/host.json` names a host other than `--from` (`ConfirmationRequired`);
+5. shows the state's serial and lineage, the recorded host and the lock, and asks the operator to type the old host's name; anything else changes nothing (`ConfirmationRequired`);
+6. moves the old lock and host file to `.adoption/quarantine/` and records this machine, with the state's current serial and lineage, in `.adoption/host.json`.
+
+It changes nothing on GitHub and nothing in the state.
+
+## Another run holds the lock: `RunLocked`
+
+Wait for that run to finish and re-run. A lock left by a process that has died on this machine is replaced on the next run. A lock held by another machine means that machine is the state host, or was: take over as above only if it is really gone.
+
+## The state went back in time: `StateRolledBack`
+
+Every run records the state's serial and lineage in `.adoption/host.json`. A state older than that record, or from another lineage, usually means Dropbox restored an old copy. Restore `terraform.tfstate` from Dropbox version history to the latest version and re-run. Only when the current state is the right one, accept it with `adopt:takeover` from this host. Do the same for a progress file under `.adoption/progress/` when a plan names a record that has none.
+
+## A run stopped
+
+`adopt:apply` and `transfer` pick up where they stopped. An adoption whose progress is `applying` blocks a plain `tofu plan`, `new-repository.ts` and `new-project.ts` with `AdoptionPending` until `adopt:apply` finishes it. A transfer never sends a second request while one is pending; a `TransferTimeout` is resolved by running `transfer` again.
+
+## The `Main` ruleset was deleted or recreated: `BindingLost`
+
+`check:adoption` reports `BindingLost` when an adopted repository's live `Main` ruleset is not the one in the state.
+
+- **Deleted.** Run `npm run adopt:apply`. It creates a new `Main` ruleset with the recorded checks and verifies it.
+- **Recreated by hand with a new id.** On a branch, point the record at it:
+
+  ```bash
+  npm run adopt:rebind -- --owner <owner> --name <name>
+  ```
+
+  The record keeps its `checks` and lists the old id in `previous_ruleset_ids`. After the pull request merges, `npm run adopt:apply` imports the new ruleset and verifies it.
+
+A plain `tofu plan` never imports in either case.
+
+## An excluded repository changed: `ExcludedChanged`
+
+The check names each field that differs from the baseline in `config/adoption-exclusions.json`, with both values. If the change was intended, update the baseline through a pull request; otherwise undo it on GitHub.

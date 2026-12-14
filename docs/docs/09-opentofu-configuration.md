@@ -32,7 +32,7 @@ The configuration is small. The root module turns each definition file into one 
 
 `main.tf` reads `repositories/The-Running-Dev/` and `repositories/AbsoluteZeroDev/`. For each owner it builds a map from `fileset("repositories/<owner>", "*.yaml")`, keyed by the file name without `.yaml`. A file that is empty, or only whitespace, maps to `null`, and every key then takes its default. Otherwise the file is read with `yamldecode`. A name may sit in one owner's folder only; a name in both fails the plan.
 
-A definition with a record in `config/adoptions.json` is left out of a plain plan until `adopt:apply` has imported it; see [Day-to-day operations](10-operations.md#bring-an-existing-repository-under-management).
+A definition with a record in `config/adoptions.json` is left out of a plain plan until `adopt:apply` has imported it; see [Adoption and transfer](14-adoption-and-transfer.md#adopt-a-repository).
 
 ```hcl
 module "repository" {
@@ -80,7 +80,7 @@ module "organization_repository" {
 tofu output -json repositories
 ```
 
-`new-repository.ts` reads `http_clone_url` from this output to add the `origin` remote. The `ruleset_id` is what an import of the ruleset needs; see [Day-to-day operations](10-operations.md#bring-an-existing-repository-under-management).
+`new-repository.ts` reads `http_clone_url` from this output to add the `origin` remote. The `ruleset_id` is what an import of the ruleset needs; see [Adoption and transfer](14-adoption-and-transfer.md#adopt-a-repository).
 
 ## Provider
 

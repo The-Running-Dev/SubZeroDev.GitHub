@@ -37,6 +37,7 @@ export interface FakeRepository {
   movedFrom?: Owner;
   // What the transfer snapshot reads; see transfer-fakes.ts.
   facts?: RepositoryFacts;
+  archived?: boolean;
 }
 
 export interface RepositoryFacts {
@@ -177,7 +178,7 @@ export class FakeGitHub {
     return {
       id: repository.id, name: repository.name, full_name: repository.full_name ?? `${at}/${repository.name}`, owner: { login: at },
       private: repository.private, description: repository.description, homepage: repository.homepage, topics: repository.topics,
-      default_branch: repository.default_branch, archived: false, permissions: { admin: repository.admin, push: true },
+      default_branch: repository.default_branch, archived: repository.archived === true, permissions: { admin: repository.admin, push: true },
       html_url: `https://github.com/${at}/${repository.name}`, ...repository.noise,
     };
   }
@@ -495,7 +496,15 @@ function answerOrganization(github: FakeGitHub, path: string): ProcessResult | n
   const [route, query] = split(path);
   if (route === 'user/packages') return json(200, packagesOf(github, owner, query.get('package_type')!));
   if (route === `orgs/${organization}/packages`) return json(200, packagesOf(github, organization, query.get('package_type')!));
-  if (route === `orgs/${organization}/repos`) return json(200, page(github.organizationRepositories(), query));
+  if (route === `orgs/${organization}/repos`) {
+    const others = github.organizationOthers.map((entry) => ({ ...entry, full_name: `${organization}/${entry.name}`, owner: { login: organization }, archived: false }));
+    const own = [...github.repositories.values()].filter((repository) => repository.owner === organization).map((repository) => github.body(repository));
+    return json(200, page([...own, ...others], query));
+  }
+  // The token owner's own repositories, as affiliation=owner lists them.
+  if (route === 'user/repos') {
+    return json(200, page([...github.repositories.values()].filter((repository) => (repository.owner ?? owner) === owner).map((repository) => github.body(repository)), query));
+  }
   if (route === `orgs/${organization}`) {
     const all = github.organizationRepositories();
     return json(200, {

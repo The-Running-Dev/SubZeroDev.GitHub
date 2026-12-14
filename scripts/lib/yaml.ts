@@ -1,5 +1,6 @@
 // Writes repositories/<owner>/<name>.yaml by hand: every string is single-quoted, so no YAML
-// library is needed and no value can turn into another YAML type.
+// library is needed and no value can turn into another YAML type. readDefinitionProtection
+// reads back the two blocks the check compares, in the shape these writers produce.
 
 export interface RepositoryDefinition {
   description: string;
@@ -72,4 +73,49 @@ export function adoptionYaml(definition: AdoptionDefinition): string {
     if (methods) lines.push('  allowed_merge_methods:', ...methods.map((method) => `    - ${yamlString(method)}`));
   }
   return `${lines.join('\n')}\n`;
+}
+
+function scalar(text: string): string {
+  const value = text.trim();
+  if (value.startsWith("'") && value.endsWith("'") && value.length > 1) return value.slice(1, -1).replace(/''/g, "'");
+  if (value.startsWith('"') && value.endsWith('"') && value.length > 1) return JSON.parse(value) as string;
+  return value;
+}
+
+export type DefinitionProtection = Pick<AdoptionDefinition, 'required_checks' | 'protection'>;
+
+// The required_checks and protection blocks of a definition; a top-level key ends a block.
+export function readDefinitionProtection(text: string): DefinitionProtection {
+  const result: DefinitionProtection = { required_checks: [], protection: {} };
+  let block = '';
+  let list = '';
+  for (const line of text.split(/\r?\n/)) {
+    if (!line.trim() || line.trim().startsWith('#')) continue;
+    const top = /^([A-Za-z_]+):\s*(.*)$/.exec(line);
+    if (top) {
+      block = top[1];
+      list = '';
+      continue;
+    }
+    if (block === 'required_checks') {
+      const item = /^\s*(-\s+)?(context|integration_id):\s*(.*)$/.exec(line);
+      if (!item) continue;
+      if (item[2] === 'context') result.required_checks.push({ context: scalar(item[3]) });
+      else result.required_checks.at(-1)!.integration_id = Number(scalar(item[3]));
+    }
+    if (block === 'protection') {
+      const entry = /^ {2}([a-z_]+):\s*(.*)$/.exec(line);
+      const item = /^\s+-\s+(.*)$/.exec(line);
+      if (entry) {
+        list = entry[1];
+        const value = scalar(entry[2]);
+        if (list === 'strict_required_checks') result.protection.strict_required_checks = value === 'true';
+        if (list === 'required_approving_review_count') result.protection.required_approving_review_count = Number(value);
+        if (list === 'allowed_merge_methods') result.protection.allowed_merge_methods = [];
+      } else if (item && list === 'allowed_merge_methods') {
+        result.protection.allowed_merge_methods!.push(scalar(item[1]));
+      }
+    }
+  }
+  return result;
 }
