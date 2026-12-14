@@ -780,7 +780,7 @@ Acceptance:
 Out of scope: creating anything under The-Running-Dev live, and a private probe.
 
 ## S10 — Repair a creation stopped before its record
-Status: todo
+Status: done
 Delivers: When creating a repository stops after GitHub has it but before its adoption
 record is written, the owner can run one command that checks it really is that repository
 and writes the record, instead of reconciling it by hand.

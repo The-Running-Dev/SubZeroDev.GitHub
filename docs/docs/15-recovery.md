@@ -44,14 +44,21 @@ Every run records the state's serial and lineage in `.adoption/host.json`. A sta
 
 `new-repository.ts` and `new-project.ts` write a repository's progress and adoption record only after its apply. A run that stopped between the two, or refused with `IdentityMismatch` after the apply, leaves `repositories/<owner>/<name>.yaml` and the repository in the state, but no record. `check:adoption` then reports `RecordMissing` for the YAML, and `Undefined` for the repository on GitHub.
 
-Running the script again refuses, because the YAML exists. Reconcile it by hand, on a branch, on the state host:
+Running the script again refuses, because the YAML exists. On a branch, on the state host, with `GITHUB_TOKEN` and `TF_VAR_state_passphrase` set, write the record:
 
-1. Check the repository on GitHub under the owner its YAML names, and `tofu plan` shows no change for it.
-2. Add its record to `adoptions` in `config/adoptions.json`: `owner`, `name`, its GitHub `id`, its `Main` ruleset id as `main_ruleset_id` (from the `repositories` output), `previous_ruleset_ids: []`, its `checks` as in the YAML, `pins: {}`, `reductions: []` and `initialise_main: false`.
-3. Write `.adoption/progress/<owner>/<name>.json` with `"phase": "complete"`, the time, and the state's current serial.
-4. With `--path`, push `main` and activate the ruleset with a plain `tofu plan` and an apply of that saved plan, if the run stopped before them.
+```bash
+npm run adopt:record -- --owner <owner> --name <name>
+```
 
-Then run `npm run check:adoption`: `RecordMissing` and `Undefined` are gone.
+`<owner>` is the folder that holds the YAML. The command reads the state and GitHub, then writes `.adoption/progress/<owner>/<name>.json` as `complete` and the record in `config/adoptions.json`, with the checks in the YAML. It never plans, applies, pushes or changes GitHub. It refuses, writing nothing:
+
+- `Managed`: the name is pre-existing, already has a record, or is defined under the other owner;
+- `Excluded`: the name is in `config/adoption-exclusions.json`;
+- `NotCreated`: there is no YAML under that owner, the progress is from an adoption, or the state does not hold the repository;
+- `IdentityMismatch`: the state, the `repositories` output and GitHub do not agree on the owner, the name and the id;
+- `AdoptionPending`: an adoption is prepared but not applied.
+
+Commit the YAML and `config/adoptions.json` in one pull request, then run `npm run check:adoption`: `RecordMissing` and `Undefined` are gone. With `--path`, if the run stopped before them, push `main` and activate the ruleset with a plain `tofu plan` and an apply of that saved plan.
 
 ## The `Main` ruleset was deleted or recreated: `BindingLost`
 

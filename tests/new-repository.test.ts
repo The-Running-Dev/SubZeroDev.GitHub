@@ -672,7 +672,8 @@ describe('createRepository records what it created (S7)', () => {
     const before = readText(adoptionsFile(root));
     // The record's atomic write cannot create its temporary file.
     mkdirSync(`${adoptionsFile(root)}.adopt-tmp`);
-    assert.throws(() => create(), /Creation apply completed; the adoption record was not written\./);
+    assert.throws(() => create(), new RegExp(
+      `Creation apply completed; the adoption record was not written\\. Run npm run adopt:record -- --owner The-Running-Dev --name ${name.replaceAll('.', '\\.')}\\.`));
     assert.equal(JSON.parse(readText(progressFile(root))).phase, 'complete');
     assert.equal(readText(adoptionsFile(root)), before);
   });
