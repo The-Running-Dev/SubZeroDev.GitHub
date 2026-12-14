@@ -8,6 +8,8 @@ import { delimiter, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { TestContext } from 'node:test';
 import type { Context } from '../scripts/lib/context.ts';
+import { moduleAddress } from '../scripts/lib/owners.ts';
+import type { Owner } from '../scripts/lib/owners.ts';
 import type { Log } from '../scripts/lib/log.ts';
 import { findExecutable, formatCommand, run, runCommand } from '../scripts/lib/process.ts';
 import type { CommandRunner, ProcessResult, Runner } from '../scripts/lib/process.ts';
@@ -118,7 +120,9 @@ export interface TofuMock {
   repositoryName: string;
   cloneUrl: string;
   ghToken: string;
-  // What GitHub answers for repos/The-Running-Dev/<repositoryName>: its id and full_name.
+  // The owner GitHub holds repositoryName under, and what repos/<owner>/<repositoryName>
+  // answers: its id and full_name.
+  repositoryOwner: string;
   repositoryId: number;
   fullName: string | undefined;
   // What `output -json repositories` gives repositoryName: its owner and Main ruleset id.
@@ -131,11 +135,12 @@ export interface TofuMock {
 // was given. `plan` saves its resource_changes as plan JSON under its -out path, so show
 // and apply record the exact saved plan; `output` returns cloneUrl as the http_clone_url
 // of repositoryName, owned by outputOwner with Main ruleset rulesetId. `gh auth token` returns
-// ghToken; `gh api repos/The-Running-Dev/<repositoryName>` answers repositoryId and fullName,
+// ghToken; `gh api repos/<repositoryOwner>/<repositoryName>` answers repositoryId and fullName,
 // and any other `gh api` path 404. graphify calls are recorded too:
 // `update .` writes graphify-out/GRAPH_REPORT.md and `hook install` appends the merge-driver
 // line to .gitattributes, as Graphify does. Every other command really runs.
-export function tofuMock(options: { repositoryName?: string; cloneUrl?: string } = {}): { mock: TofuMock; runner: Runner } {
+export function tofuMock(options: { repositoryName?: string; cloneUrl?: string; owner?: string } = {}): { mock: TofuMock; runner: Runner } {
+  const owner = options.owner ?? 'The-Running-Dev';
   const mock: TofuMock = {
     calls: [],
     graphifyCalls: [],
@@ -148,9 +153,10 @@ export function tofuMock(options: { repositoryName?: string; cloneUrl?: string }
     repositoryName: options.repositoryName ?? '',
     cloneUrl: options.cloneUrl ?? '',
     ghToken: 'test-token',
+    repositoryOwner: owner,
     repositoryId: 4242,
     fullName: undefined,
-    outputOwner: 'The-Running-Dev',
+    outputOwner: owner,
     rulesetId: 3131,
     commands: () => mock.calls.map((call) => call.command),
   };
@@ -167,9 +173,9 @@ export function tofuMock(options: { repositoryName?: string; cloneUrl?: string }
       mock.apiCalls.push({ path, token: processOptions.env?.GH_TOKEN });
       if (mock.exitCodes['gh api']) return result(mock.exitCodes['gh api']);
       const http = (status: number, body: unknown) => result(0, `HTTP/2.0 ${status} X\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(body)}`);
-      if (path !== `repos/The-Running-Dev/${mock.repositoryName}`) return http(404, { message: 'Not Found' });
+      if (path !== `repos/${mock.repositoryOwner}/${mock.repositoryName}`) return http(404, { message: 'Not Found' });
       return http(200, {
-        id: mock.repositoryId, name: mock.repositoryName, full_name: mock.fullName ?? `The-Running-Dev/${mock.repositoryName}`,
+        id: mock.repositoryId, name: mock.repositoryName, full_name: mock.fullName ?? `${mock.repositoryOwner}/${mock.repositoryName}`,
         private: false, default_branch: 'main', permissions: { admin: true },
       });
     }
@@ -278,9 +284,9 @@ export function testContext(root: string, overrides: Partial<Context> = {}): Con
 
 // The plans the always-on guard accepts for creating name: Create (with --path the ruleset
 // starts disabled; with publish the release environment and its policies too), then with
-// --path the ruleset's Activate. Set them as tofuMock's plans.
-export function acceptedPlans(name: string, options: { withPath: boolean; publish?: boolean }): unknown[][] {
-  const module = `module.repository["${name}"]`;
+// --path the ruleset's Activate, under owner's module. Set them as tofuMock's plans.
+export function acceptedPlans(name: string, options: { withPath: boolean; publish?: boolean; owner?: Owner }): unknown[][] {
+  const module = moduleAddress(options.owner ?? 'The-Running-Dev', name);
   const change = (address: string, actions: string[], fields: Record<string, unknown>) =>
     ({ address, mode: 'managed', change: { actions, before: null, after: {}, ...fields } });
   const main = { name: 'Main', repository: name, target: 'branch', rules: [{ deletion: true, non_fast_forward: true }] };

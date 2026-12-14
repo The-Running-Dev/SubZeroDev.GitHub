@@ -21,6 +21,10 @@
 // workflow publish to nuget.org through trusted publishing, and prints the nuget.org policy
 // to add by hand.
 //
+// --owner creates the repository under The-Running-Dev (the default) or AbsoluteZeroDev.
+// --visibility private under The-Running-Dev is refused (PlanForbidden) before anything is
+// written.
+//
 // --local-only stops after step 3. --plan-only runs steps 1-3 and shows the OpenTofu plan
 // without applying it; the scaffold stays on disk, and new-repository.ts --path can
 // publish it later.
@@ -35,7 +39,8 @@ import { assertNoAdoptionPending } from './adopt-repository.ts';
 import type { Context } from './lib/context.ts';
 import { defaultContext } from './lib/context.ts';
 import { choiceOption, listOption, parseOptions, requiredOption } from './lib/options.ts';
-import { definitionPath, owners } from './lib/owners.ts';
+import { definitionPath, ownerOption, owners } from './lib/owners.ts';
+import type { Owner } from './lib/owners.ts';
 import { formatCommand } from './lib/process.ts';
 import {
   assertCommandAvailable, assertName, buildCodeGraph, createInitialCommit, createProjectStructure, initializeProjectGit,
@@ -43,16 +48,19 @@ import {
   writeArchitecture, writeClaudeInstructions, writeEnvExample, writeGitattributes, writeGitignore, writeReadme,
 } from './lib/project.ts';
 import type { Commands, Language } from './lib/project.ts';
+import { defaultOwner } from './lib/publishing.ts';
 import { acquireRunLock, defaultMachine } from './lib/run-lock.ts';
 import type { Machine, RunLock } from './lib/run-lock.ts';
 import { isMain, main } from './lib/runtime.ts';
-import { createRepositoryLocked } from './new-repository.ts';
+import { assertVisibilityAllowed, createRepositoryLocked } from './new-repository.ts';
 
 export const clients = ['both', 'claude-code', 'codex'] as const;
 export type Client = (typeof clients)[number];
 
 export interface ProjectOptions {
   name: string;
+  // The owner the repository is created under; The-Running-Dev when left out (D21).
+  owner?: Owner;
   // Omit to defer the choice; add-project-language.ts applies it later.
   language?: Language;
   // Project folder. Defaults to a sibling of this repository named after the project.
@@ -93,6 +101,7 @@ export function createProject(options: ProjectOptions, ctx: Context, machine: Ma
   if (existsSync(path)) throw new Error(`${path} already exists. Choose another --path, or publish it with new-repository.ts --path.`);
 
   if (!localOnly) {
+    assertVisibilityAllowed(options.owner ?? defaultOwner, options.visibility ?? 'public');
     assertCommandAvailable('tofu', 'Install OpenTofu: https://opentofu.org/docs/intro/install/', ctx.env);
     const passphrase = ctx.env.TF_VAR_state_passphrase;
     if (!passphrase || passphrase.length < 16) {
@@ -156,12 +165,13 @@ function scaffoldAndCreate(options: ProjectOptions, ctx: Context, path: string, 
   log.success('Initial commit created on main');
 
   if (localOnly) {
-    log.success(`${name} scaffolded at ${path}. Publish it later with: node scripts/new-repository.ts --name ${name} --path '${path}'${options.publish ? ' --publish' : ''}`);
+    log.success(`${name} scaffolded at ${path}. Publish it later with: node scripts/new-repository.ts --name ${name}${options.owner && options.owner !== defaultOwner ? ` --owner ${options.owner}` : ''} --path '${path}'${options.publish ? ' --publish' : ''}`);
     return;
   }
 
   createRepositoryLocked({
     name,
+    owner: options.owner,
     description: options.description,
     visibility: options.visibility,
     topics: options.topics,
@@ -176,6 +186,7 @@ function scaffoldAndCreate(options: ProjectOptions, ctx: Context, path: string, 
 
 export const cliOptions = {
   name: { type: 'string' },
+  owner: { type: 'string' },
   language: { type: 'string' },
   path: { type: 'string' },
   description: { type: 'string' },
@@ -197,6 +208,7 @@ export function run(args: string[], ctx: Context = defaultContext()): void {
   const values = parseOptions(cliOptions, args);
   createProject({
     name: requiredOption(values.name, 'name'),
+    owner: ownerOption(values.owner, defaultOwner),
     language: values.language === undefined ? undefined : choiceOption(values.language, 'language', languages, 'node'),
     path: values.path,
     description: values.description,

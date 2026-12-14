@@ -11,6 +11,14 @@ import type { Reduction } from './protection.ts';
 export type Owner = 'The-Running-Dev' | 'AbsoluteZeroDev';
 export const owners: readonly Owner[] = ['The-Running-Dev', 'AbsoluteZeroDev'];
 
+// --owner: either owner, in any case, as its canonical name.
+export function ownerOption(value: string | undefined, fallback: Owner): Owner {
+  if (value === undefined) return fallback;
+  const match = owners.find((owner) => owner.toLowerCase() === value.toLowerCase());
+  if (!match) fail('InvalidOption', `--owner must be one of ${owners.join(', ')}; got '${value}'.`);
+  return match;
+}
+
 export function moduleAddress(owner: Owner, name: string): string {
   return owner === 'The-Running-Dev' ? `module.repository["${name}"]` : `module.organization_repository["${name}"]`;
 }

@@ -4,6 +4,21 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 
 Once the entries pass 64 KiB, `node tools/decisions.ts --rotate` moves the oldest word for word into `design/decisions/` and lists every entry in an `## Index` here; `--show "<words>"` prints an archived one.
 
+## 2026-12-14 — D23 S8: new-project --local-only does not check visibility against the owner
+
+Status: chosen in the S8 build.
+
+Context: S8.3 says `new-project` fails `PlanForbidden` for a private repository under
+The-Running-Dev before it creates the project folder. With `--local-only` nothing is created
+on GitHub, so there is no `Main` ruleset for the Free plan to refuse.
+
+Chosen: the check runs only when the project will be published; `--local-only` scaffolds and
+commits, and `new-repository.ts` makes the same check when the project is published later.
+
+Rejected: refusing `--local-only --visibility private` under The-Running-Dev, which would block
+a scaffold that never reaches GitHub; and ignoring the owner in the publish hint, which would
+send a later publish to the wrong owner.
+
 ## 2026-12-14 — D22 A created repository gets a full adoption record
 
 Status: chosen by the owner when contract U7 was designed.

@@ -88,6 +88,12 @@ describe('createProject --local-only', () => {
     assert.match((ctx.log as unknown as { text(): string }).text(), /new-repository\.ts --name Example\.Project --path '.+' --publish/);
   });
 
+  test('with --owner AbsoluteZeroDev tells how to publish it later under that owner (S8.1)', (t) => {
+    const { create, ctx } = setup(t);
+    create({ language: 'node', localOnly: true, skipValidation: true, owner: 'AbsoluteZeroDev' });
+    assert.match((ctx.log as unknown as { text(): string }).text(), /new-repository\.ts --name Example\.Project --owner AbsoluteZeroDev --path '.+'$/m);
+  });
+
   test('never touches the repositories folder', (t) => {
     const { create, root } = setup(t);
     create({ language: 'node', localOnly: true, skipValidation: true });
@@ -295,6 +301,23 @@ describe('createProject refuses before writing anything', () => {
     assert.deepEqual(mock.calls, []);
   });
 
+  for (const owner of [undefined, 'The-Running-Dev'] as const) {
+    test(`refuses --visibility private under ${owner ?? 'the default owner'} before the folder exists (S8.3)`, (t) => {
+      const { create, mock, project, root } = publishing(t);
+      assert.throws(() => create({ language: 'node', skipValidation: true, visibility: 'private', owner }), /^AdoptionError: PlanForbidden: /);
+      assert.ok(!existsSync(project));
+      assert.deepEqual(mock.calls, []);
+      assert.ok(!existsSync(join(root, '.adoption', 'run.lock')));
+    });
+  }
+
+  test('refuses an --owner that is neither owner before the folder exists (S8.4)', (t) => {
+    const { ctx, project } = setup(t);
+    assert.throws(() => run(['--name', name, '--language', 'node', '--path', project, '--owner', 'nobody'], ctx),
+      /^AdoptionError: InvalidOption: --owner must be one of The-Running-Dev, AbsoluteZeroDev; got 'nobody'\./);
+    assert.ok(!existsSync(project));
+  });
+
   test('refuses without tofu unless --local-only', (t) => {
     // git stays reachable; nothing else does.
     const gitFolder = dirname(findExecutable('git')!);
@@ -357,6 +380,18 @@ describe('createProject end to end, with GitHub stood in for', () => {
         pins: {}, reductions: [], initialise_main: false,
       }],
     });
+  });
+
+  test('with --owner AbsoluteZeroDev --visibility private creates and records it under AbsoluteZeroDev (S8.1)', (t) => {
+    const { create, mock, root, project, remote } = publishing(t);
+    mock.repositoryOwner = mock.outputOwner = 'AbsoluteZeroDev';
+    mock.plans = acceptedPlans(name, { withPath: true, owner: 'AbsoluteZeroDev' });
+    create({ language: 'node', skipValidation: true, owner: 'AbsoluteZeroDev', visibility: 'private' });
+    assert.match(read(join(root, 'repositories', 'AbsoluteZeroDev', `${name}.yaml`)), /^visibility: private$/m);
+    assert.ok(!existsSync(join(root, 'repositories', 'The-Running-Dev', `${name}.yaml`)));
+    assert.equal(JSON.parse(read(join(root, 'config', 'adoptions.json'))).adoptions[0].owner, 'AbsoluteZeroDev');
+    assert.equal(JSON.parse(read(join(root, '.adoption', 'progress', 'AbsoluteZeroDev', `${name}.json`))).phase, 'complete');
+    assert.equal(git(remote, 'rev-parse', 'refs/heads/main'), git(project, 'rev-parse', 'HEAD'));
   });
 
   test('publishes a project without a language through the same createRepository steps', (t) => {

@@ -1,16 +1,22 @@
 // Creates a GitHub repository with the standard settings and "Main" ruleset.
 //
-// Writes repositories/The-Running-Dev/<name>.yaml, then plans and applies the whole
+// Writes repositories/<owner>/<name>.yaml, then plans and applies the whole
 // configuration. The plan is refused if it would destroy or replace anything, unless --force
 // is given. Each saved plan is also checked immediately before apply: only this repository
 // and its Main ruleset may be created, then only that ruleset's enforcement may change from
 // disabled to active. --force cannot bypass this guard. --target-scoped is accepted for
 // callers that still pass it; the guard is always on.
 //
+// --owner picks The-Running-Dev (the default) or AbsoluteZeroDev (D21): the YAML folder, the
+// module the guard expects, the push remote, the record and the nuget policy all follow it.
+// --visibility private is refused under The-Running-Dev (PlanForbidden), before the run lock:
+// the Free plan cannot keep a Main ruleset on a private repository.
+//
 // It runs only on the state host's primary checkout, holds .adoption/run.lock throughout
 // (RunLocked while another run holds it), and refuses while any adoption is not complete
-// (AdoptionPending), before any plan. A name that is pre-existing or has an adoption record
-// is refused (Managed), and so is an excluded one (Excluded), even with --force.
+// (AdoptionPending), before any plan. A name that is pre-existing, has an adoption record or
+// has a YAML under the other owner is refused (Managed), and so is an excluded one
+// (Excluded), even with --force.
 //
 // After the creation apply it reads the repository back from GitHub, then writes progress
 // `complete` and appends a full adoption record to config/adoptions.json (D22), so
@@ -29,6 +35,7 @@
 //
 //   node scripts/new-repository.ts --name SubZeroDev.Thing --description 'Does a thing' --topics typescript,tooling
 //   node scripts/new-repository.ts --name SubZeroDev.Thing --path ../SubZeroDev.Thing
+//   node scripts/new-repository.ts --name SubZeroDev.Thing --owner AbsoluteZeroDev --visibility private
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
@@ -41,8 +48,8 @@ import { choiceOption, listOption, parseOptions, requiredOption } from './lib/op
 import { assertNonDestructivePlan, assertTargetScopedPlan } from './lib/plan-guard.ts';
 import type { Phase, Plan } from './lib/plan-guard.ts';
 import type { ProcessOptions } from './lib/process.ts';
-import { assertNotExcluded, definitionPath, owners, readAdoptions, readExclusions, writeAdoptions } from './lib/owners.ts';
-import type { AdoptionRecord } from './lib/owners.ts';
+import { assertNotExcluded, definitionPath, ownerOption, owners, readAdoptions, readExclusions, writeAdoptions } from './lib/owners.ts';
+import type { AdoptionRecord, Owner } from './lib/owners.ts';
 import { assertName } from './lib/project.ts';
 import { defaultOwner, nugetPolicyLines } from './lib/publishing.ts';
 import { acquireRunLock, defaultMachine } from './lib/run-lock.ts';
@@ -52,6 +59,8 @@ import { repositoryYaml } from './lib/yaml.ts';
 
 export interface RepositoryOptions {
   name: string;
+  // The owner it is created under; The-Running-Dev when left out (D21).
+  owner?: Owner;
   description?: string;
   visibility?: 'public' | 'private';
   topics?: string[];
@@ -70,11 +79,21 @@ export interface RepositoryOptions {
   publish?: boolean;
 }
 
-// Callers such as AgentKit's /setup-project ask for this before relying on --target-scoped.
-export const capabilities = { targetScoped: true };
+// Callers such as AgentKit's /setup-project ask for this before relying on --target-scoped,
+// and for owners before passing --owner.
+export const capabilities = { targetScoped: true, owners };
+
+// GitHub Free answers 403 for a ruleset on a private repository of a user account, so the
+// Main ruleset would fail after the repository exists. Checked before the run lock.
+export function assertVisibilityAllowed(owner: Owner, visibility: 'public' | 'private'): void {
+  if (owner === 'The-Running-Dev' && visibility === 'private') {
+    fail('PlanForbidden', 'a private repository under The-Running-Dev cannot have its Main ruleset on the Free plan; pass --owner AbsoluteZeroDev or --visibility public.');
+  }
+}
 
 export function createRepository(options: RepositoryOptions, ctx: Context, machine: Machine = defaultMachine()): void {
   assertName(options.name);
+  assertVisibilityAllowed(options.owner ?? defaultOwner, options.visibility ?? 'public');
   const lock = acquireRunLock(ctx.root, 'new-repository', machine, ctx.log);
   try {
     assertNoAdoptionPending(ctx.root);
@@ -87,8 +106,9 @@ export function createRepository(options: RepositoryOptions, ctx: Context, machi
 // For a caller that already holds .adoption/run.lock and has checked for pending adoptions
 // (new-project).
 export function createRepositoryLocked(options: RepositoryOptions, ctx: Context): void {
-  const { name, planOnly = false, force = false, publish = false } = options;
+  const { name, owner = defaultOwner, planOnly = false, force = false, publish = false } = options;
   assertName(name);
+  assertVisibilityAllowed(owner, options.visibility ?? 'public');
   const { root } = ctx;
   // A name already listed is never created again, not even with --force (D22).
   // GitHub names ignore case, so these comparisons do too.
@@ -100,7 +120,11 @@ export function createRepositoryLocked(options: RepositoryOptions, ctx: Context)
   if (listed) fail('Managed', `${listed.name} has an adoption record under ${listed.owner} (id ${listed.id}).`);
   const exclusions = readExclusions(root);
   assertNotExcluded(exclusions, [...exclusions.keys()].find(same) ?? name);
-  const definition = definitionPath(root, defaultOwner, name);
+  // I7: a name has one owner.
+  for (const other of owners.filter((candidate) => candidate !== owner)) {
+    if (existsSync(definitionPath(root, other, name))) fail('Managed', `${name} is defined under ${other} in repositories/${other}/${name}.yaml; a name has one owner.`);
+  }
+  const definition = definitionPath(root, owner, name);
   const planFile = join(root, 'new-repository.tfplan');
   let creationApplied = false;
   let recorded = false;
@@ -137,9 +161,6 @@ export function createRepositoryLocked(options: RepositoryOptions, ctx: Context)
     }
   }
 
-  for (const owner of owners.filter((candidate) => candidate !== defaultOwner)) {
-    if (existsSync(definitionPath(root, owner, name))) throw new Error(`repositories/${owner}/${name}.yaml already exists; a name has one owner.`);
-  }
   if (existsSync(definition) && !force) {
     throw new Error(`${definition} already exists. Edit it and run tofu apply, or re-run with --force to overwrite.`);
   }
@@ -160,7 +181,7 @@ export function createRepositoryLocked(options: RepositoryOptions, ctx: Context)
     try {
       const plan = JSON.parse(tofu(['show', '-json', planFile])) as Plan;
       assertNonDestructivePlan(plan, force);
-      assertTargetScopedPlan(plan, phase, name, !!path, publish);
+      assertTargetScopedPlan(plan, phase, name, !!path, publish, owner);
       if (planOnly) return;
       applyStarted = true;
       tofu(['apply', '-input=false', planFile], { stdio: 'inherit' });
@@ -185,15 +206,15 @@ export function createRepositoryLocked(options: RepositoryOptions, ctx: Context)
     // Keyed by name, unique across owners; each value also names its owner.
     const outputs = JSON.parse(tofu(['output', '-json', 'repositories'])) as Record<string, CreatedOutput>;
     const output = outputs[name];
-    if (output?.owner !== defaultOwner) fail('IdentityMismatch', `the repositories output gives ${name} the owner ${output?.owner ?? 'none'}, not ${defaultOwner}.`);
-    const repository = readRepository({ ...ctx, env: githubEnv }, defaultOwner, name);
+    if (output?.owner !== owner) fail('IdentityMismatch', `the repositories output gives ${name} the owner ${output?.owner ?? 'none'}, not ${owner}.`);
+    const repository = readRepository({ ...ctx, env: githubEnv }, owner, name);
     const rulesetId = Number(output.ruleset_id);
     const record: AdoptionRecord = {
-      owner: defaultOwner, name, id: repository.id,
+      owner, name, id: repository.id,
       main_ruleset_id: output.ruleset_id !== null && Number.isInteger(rulesetId) && rulesetId > 0 ? rulesetId : null,
       previous_ruleset_ids: [], checks: (options.requiredChecks ?? []).map(checkFrom), pins: {}, reductions: [], initialise_main: false,
     };
-    writeProgress(ctx, defaultOwner, name, 'complete');
+    writeProgress(ctx, owner, name, 'complete');
     const latest = readAdoptions(root);
     latest.adoptions = [...latest.adoptions, record].sort((a, b) => a.name < b.name ? -1 : 1);
     writeAdoptions(root, latest);
@@ -204,7 +225,7 @@ export function createRepositoryLocked(options: RepositoryOptions, ctx: Context)
 
   const printPublishing = (): void => {
     if (!publish || planOnly) return;
-    for (const line of nugetPolicyLines(name, defaultOwner)) ctx.log.info(line);
+    for (const line of nugetPolicyLines(name, owner)) ctx.log.info(line);
   };
 
   // A plan-only run puts the definition back the way it found it.
@@ -276,6 +297,7 @@ function checkFrom(check: string) {
 
 export const cliOptions = {
   name: { type: 'string' },
+  owner: { type: 'string' },
   description: { type: 'string' },
   visibility: { type: 'string' },
   topics: { type: 'string', multiple: true },
@@ -296,6 +318,7 @@ export function run(args: string[], ctx: Context = defaultContext()): void {
   }
   createRepository({
     name: requiredOption(values.name, 'name'),
+    owner: ownerOption(values.owner, defaultOwner),
     description: values.description,
     visibility: choiceOption(values.visibility, 'visibility', ['public', 'private'] as const, 'public'),
     topics: listOption(values.topics),

@@ -61,8 +61,8 @@ function withoutEnforcement(value: Record<string, PlanValue>): Record<string, Pl
 
 // The release environment and its two deployment policies, created with the repository
 // when it publishes, and the attributes each create must carry.
-function releaseTargets(name: string): Record<string, Record<string, PlanValue>> {
-  const module = `module.repository["${name}"]`;
+function releaseTargets(owner: Owner, name: string): Record<string, Record<string, PlanValue>> {
+  const module = moduleAddress(owner, name);
   return {
     [`${module}.github_repository_environment.release[0]`]: { repository: name, environment: 'release' },
     [`${module}.github_repository_environment_deployment_policy.release_branch[0]`]: { repository: name, environment: 'release', branch_pattern: 'main' },
@@ -74,10 +74,12 @@ function releaseTargets(name: string): Record<string, Record<string, PlanValue>>
 // publish its release environment and deployment policies; Activate only that ruleset's
 // enforcement changing from disabled to active. Nothing can bypass it.
 // withPath: the repository is pushed from a local folder, so its ruleset is created disabled.
-export function assertTargetScopedPlan(plan: Plan, phase: Phase, name: string, withPath: boolean, publish = false): void {
-  const repositoryAddress = `module.repository["${name}"].github_repository.this`;
-  const rulesetAddress = `module.repository["${name}"].github_repository_ruleset.main`;
-  const release = publish && phase === 'Create' ? releaseTargets(name) : {};
+// owner: the module the repository is created in; an address under the other one is refused.
+export function assertTargetScopedPlan(plan: Plan, phase: Phase, name: string, withPath: boolean, publish = false, owner: Owner = 'The-Running-Dev'): void {
+  const module = moduleAddress(owner, name);
+  const repositoryAddress = `${module}.github_repository.this`;
+  const rulesetAddress = `${module}.github_repository_ruleset.main`;
+  const release = publish && phase === 'Create' ? releaseTargets(owner, name) : {};
   const expected = phase === 'Create' ? [repositoryAddress, rulesetAddress, ...Object.keys(release)] : [rulesetAddress];
   const seen: string[] = [];
 

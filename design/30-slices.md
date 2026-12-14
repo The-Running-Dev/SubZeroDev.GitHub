@@ -700,7 +700,7 @@ Out of scope:
 - a repair command for a creation stopped before its record (U8).
 
 ## S8 — Create repositories under either owner
-Status: todo
+Status: done
 Delivers: The owner can create a repository, or scaffold and publish a project, directly
 under AbsoluteZeroDev instead of creating it under The-Running-Dev and transferring it.
 
