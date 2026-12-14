@@ -36,7 +36,7 @@ import { assertNoAdoptionPending, writeProgress } from './adopt-repository.ts';
 import type { Context } from './lib/context.ts';
 import { defaultContext } from './lib/context.ts';
 import { AdoptionError, fail } from './lib/errors.ts';
-import { childEnvironment, readRepository, requiredCheck } from './lib/github.ts';
+import { childEnvironment, githubToken, readRepository, requiredCheck } from './lib/github.ts';
 import { choiceOption, listOption, parseOptions, requiredOption } from './lib/options.ts';
 import { assertNonDestructivePlan, assertTargetScopedPlan } from './lib/plan-guard.ts';
 import type { Phase, Plan } from './lib/plan-guard.ts';
@@ -91,11 +91,15 @@ export function createRepositoryLocked(options: RepositoryOptions, ctx: Context)
   assertName(name);
   const { root } = ctx;
   // A name already listed is never created again, not even with --force (D22).
+  // GitHub names ignore case, so these comparisons do too.
+  const same = (other: string): boolean => other.toLowerCase() === name.toLowerCase();
   const adoptions = readAdoptions(root);
-  if (adoptions.preexisting.includes(name)) fail('Managed', `${name} is a pre-existing repository in config/adoptions.json.`);
-  const listed = adoptions.adoptions.find((record) => record.name === name);
-  if (listed) fail('Managed', `${name} has an adoption record under ${listed.owner} (id ${listed.id}).`);
-  assertNotExcluded(readExclusions(root), name);
+  const preexisting = adoptions.preexisting.find(same);
+  if (preexisting) fail('Managed', `${preexisting} is a pre-existing repository in config/adoptions.json.`);
+  const listed = adoptions.adoptions.find((record) => same(record.name));
+  if (listed) fail('Managed', `${listed.name} has an adoption record under ${listed.owner} (id ${listed.id}).`);
+  const exclusions = readExclusions(root);
+  assertNotExcluded(exclusions, [...exclusions.keys()].find(same) ?? name);
   const definition = definitionPath(root, defaultOwner, name);
   const planFile = join(root, 'new-repository.tfplan');
   let creationApplied = false;
@@ -115,6 +119,9 @@ export function createRepositoryLocked(options: RepositoryOptions, ctx: Context)
     token = result.code === 0 ? result.stdout.trim() : '';
     if (!token) throw new Error('GITHUB_TOKEN is not set and `gh auth token` failed.');
   }
+  // The read after the apply uses this token; a different GH_TOKEN would stop it only then.
+  const githubEnv: NodeJS.ProcessEnv = { ...ctx.env, GITHUB_TOKEN: token };
+  githubToken(githubEnv);
   // The provider's owner and host come from providers.tf alone.
   const tofuEnv: NodeJS.ProcessEnv = { ...childEnvironment(ctx.env), GITHUB_TOKEN: token };
 
@@ -179,7 +186,7 @@ export function createRepositoryLocked(options: RepositoryOptions, ctx: Context)
     const outputs = JSON.parse(tofu(['output', '-json', 'repositories'])) as Record<string, CreatedOutput>;
     const output = outputs[name];
     if (output?.owner !== defaultOwner) fail('IdentityMismatch', `the repositories output gives ${name} the owner ${output?.owner ?? 'none'}, not ${defaultOwner}.`);
-    const repository = readRepository({ ...ctx, env: { ...ctx.env, GITHUB_TOKEN: token } }, defaultOwner, name);
+    const repository = readRepository({ ...ctx, env: githubEnv }, defaultOwner, name);
     const rulesetId = Number(output.ruleset_id);
     const record: AdoptionRecord = {
       owner: defaultOwner, name, id: repository.id,
@@ -260,10 +267,11 @@ export function createRepositoryLocked(options: RepositoryOptions, ctx: Context)
 
 interface CreatedOutput { owner: string; http_clone_url: string; ruleset_id: number | string | null }
 
-// "context" or "context@integration_id", as repositoryYaml reads it.
+// "context" or "context@integration_id", as repositoryYaml reads it: an empty id is no id.
 function checkFrom(check: string) {
   const at = check.indexOf('@');
-  return at < 0 ? requiredCheck(check, null) : requiredCheck(check.slice(0, at), Number.parseInt(check.slice(at + 1), 10));
+  const id = at < 0 ? '' : check.slice(at + 1);
+  return requiredCheck(at < 0 ? check : check.slice(0, at), id ? Number.parseInt(id, 10) : null);
 }
 
 export const cliOptions = {

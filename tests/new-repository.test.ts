@@ -768,6 +768,38 @@ describe('createRepository records what it created (S7)', () => {
     }
   });
 
+  test('refuses a known name in another case, as GitHub does (S7.6)', (t) => {
+    const other = name.toLowerCase();
+    const cases: Record<string, [string, (root: string) => void]> = {
+      preexisting: ['Managed', (root) => writeJson(adoptionsFile(root), { preexisting: [other], adoptions: [] })],
+      recorded: ['Managed', (root) => writeJson(adoptionsFile(root), { preexisting: [], adoptions: [otherRecord(other, 'AbsoluteZeroDev')] })],
+      excluded: ['Excluded', (root) => writeJson(join(root, 'config', 'adoption-exclusions.json'), { repositories: [{ owner: 'The-Running-Dev', name: other, id: 9, baseline: {} }] })],
+    };
+    for (const [label, [code, arrange]] of Object.entries(cases)) {
+      const { create, mock, root, definition } = setup(t);
+      arrange(root);
+      writeJson(join(root, '.adoption', 'progress', 'AbsoluteZeroDev', `${other}.json`), { phase: 'complete', at: '2026-12-12T00:00:00Z', state_serial: 1 });
+      assert.throws(() => create({ force: true }), new RegExp(`^AdoptionError: ${code}: ${other.replace('.', '\\.')} `), label);
+      assert.deepEqual(mock.calls, [], label);
+      assert.ok(!existsSync(definition), label);
+    }
+  });
+
+  test('TokenMismatch before anything is written when GH_TOKEN differs from the token in use', (t) => {
+    const { create, mock, root, definition } = setup(t, { env: { TF_VAR_state_passphrase: passphrase, GITHUB_TOKEN: token, GH_TOKEN: 'another-token' } });
+    assert.throws(() => create(), /^AdoptionError: TokenMismatch: /);
+    assert.deepEqual(mock.calls, []);
+    assert.ok(!existsSync(definition));
+    assert.ok(!existsSync(progressFile(root)));
+  });
+
+  test('a required check with an empty integration id is recorded without one, as the YAML has it', (t) => {
+    const { create, root, definition } = setup(t);
+    create({ requiredChecks: ['build@'] });
+    assert.match(readText(definition), /required_checks:\n {2}- context: 'build'\n$/);
+    assert.deepEqual(JSON.parse(readText(adoptionsFile(root))).adoptions[0].checks, [{ context: 'build' }]);
+  });
+
   test('a same-owner YAML with no record still needs --force, then is recorded (S7.6)', (t) => {
     const { create, root, definition } = setup(t);
     writeFileSync(definition, 'description: old\n');
