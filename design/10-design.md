@@ -26,6 +26,9 @@ production state has run.
 **2026-12-14:** contract U2 and U7 are designed in Repositories created after adoption
 (D21, D22).
 
+**2026-12-15:** contract U8 is designed in A creation stopped before its record (D24,
+D25).
+
 ## Premises
 
 1. **"Pure standard" covers behaviour, not identity** *(confirmed by the pass-1 F8
@@ -816,8 +819,138 @@ of hiding.
 | Private under The-Running-Dev | refused up front | created, with the ruleset failing | leaves a repository with no `Main` and a failed apply |
 | Snapshot for a created repository | taken by `adopt:rebind` when missing | written by `new-repository` | a run that stops before its end leaves none anyway, and one taken at creation goes stale long before a rebind needs it |
 
-**Open questions.** None for the owner. U8 in the contract names the remaining gap: a
-command to reconcile a creation stopped between steps 5 and 7.
+**Open questions.** None for the owner. U8, a creation stopped between steps 5 and 7, is
+designed in A creation stopped before its record (D24, D25).
+
+## A creation stopped before its record (D24, D25)
+
+Added 2026-12-15 for contract U8. Premises confirmed by the owner (D24), and the approach
+chosen (D25).
+
+**Premises (D24).**
+1. The repair covers one case only: a YAML under `repositories/<owner>/` whose repository
+   the state holds at `moduleAddress(owner, name)`, with no adoption record. A repository
+   missing from the state is refused: one made by hand, or a YAML never applied, stays
+   `Undefined` / `RecordMissing`, so D21's premise 3 holds.
+2. Identity is proved, not assumed:
+   - GitHub's `full_name` is `<owner>/<name>`;
+   - GitHub's id equals the `repo_id` the state holds;
+   - the state's `repositories` output gives the name the same owner.
+
+   Anything else is `IdentityMismatch`, and nothing is written. That includes the run that
+   stopped because of `IdentityMismatch`.
+3. It writes local files only: progress `complete`, then the record, in `new-repository`'s
+   order. It never plans, applies, pushes or writes to GitHub. A `--path` run that also
+   stopped before its push or activation is finished separately; once the record exists,
+   `checkAdoption` reports it (`PlanNotEmpty`, `VerifyMismatch`) instead of hiding it.
+4. The record's `checks` are the YAML's required checks, since the run's
+   `--required-check` values are gone. Everything else is what `new-repository` writes:
+   `previous_ruleset_ids: []`, `pins: {}`, `reductions: []`, `initialise_main: false`.
+5. It holds the run lock on the state host and refuses while any adoption is pending. Its
+   record reaches `main` in a pull request with the YAML, like any creation record.
+6. Strict, not clever. It reconciles one named repository per run, and it refuses a
+   pre-existing, excluded or already-recorded name, or a progress file in any phase but
+   `complete`.
+
+   A `complete` progress file is accepted and rewritten, because `new-repository` writes
+   progress before the record: a run stopped between the two leaves exactly that, and
+   refusing it would leave the gap U8 exists to close.
+
+**Approach (D25).** A separate command, `adopt:record`, run as
+`npm run adopt:record -- --owner <owner> --name <name>`. It reuses `new-repository`'s
+identity read and record write. That code moves into one shared function, so a creation
+and a repair cannot write different records. `new-repository`'s stop message for "the
+adoption record was not written" names the command, with its owner and name filled in.
+
+**Data model.**
+- No new persisted file and no schema change. The record and progress are exactly those of
+  D22, except that `checks` come from the YAML (premise 4).
+- `RecordOptions`: `owner: Owner` and `name: string`, both required. A repair names its
+  target; there is no default owner.
+- In memory only:
+  - the state's `repo_id` at `moduleAddress(owner, name)`'s `github_repository.this`,
+    read with `tofu show -json`;
+  - the `repositories` output entry for `name`;
+  - GitHub's repository read under `<owner>/<name>`.
+
+**Module boundaries.**
+- A new command script, `adopt:record`, owns the repair: its refusals, its identity proof,
+  and its run lock.
+- The record write moves out of `new-repository` into one exported function,
+  `writeCreatedRecord`, which writes progress `complete` and then appends the record in
+  name order. `new-repository` and `adopt:record` both call it. It lives with the record
+  repair, and `new-repository` imports it.
+- Dependencies: `new-repository` → `adopt:record` → the adopt script (`writeProgress`,
+  `assertNoAdoptionPending`) → the libraries (`owners`, `github`, `yaml`, `run-lock`). The
+  adopt script imports neither, so the graph stays acyclic.
+- `check-adoption`, the plan guard, the root config and the repository module are
+  unchanged.
+
+**Control flow** (`adopt:record`).
+1. Parse `--owner` and `--name`; both are required. Check the name.
+2. Take the run lock (state host, primary checkout); refuse while any adoption is pending
+   (`AdoptionPending`).
+3. Refuse from the files alone, before any OpenTofu or GitHub call. Names are compared
+   case-insensitively, as `new-repository` compares them:
+   - `Managed`: the name is pre-existing, already has an adoption record under any owner,
+     or has a YAML under the other owner;
+   - `Excluded`: the name is in the exclusion list;
+   - `NotCreated`: there is no `repositories/<owner>/<name>.yaml`, or the progress file is
+     in a phase other than `complete`.
+4. Read the state: `tofu init`, then `tofu show -json` for the `repo_id` at
+   `moduleAddress(owner, name)` (none: `NotCreated`), and `tofu output -json repositories`
+   (an entry naming another owner, or none: `IdentityMismatch`).
+5. Read the repository from GitHub under `<owner>/<name>`: `full_name` must match, and its
+   id must equal the state's `repo_id` (`IdentityMismatch`).
+6. Read the YAML's required checks.
+7. `writeCreatedRecord`: progress `complete` with the current state serial, then the
+   record, with `main_ruleset_id` from the output (null when the output has none, as in
+   `new-repository`).
+8. Print what is left: commit the YAML and `config/adoptions.json` in one pull request,
+   then run `check:adoption`, and finish a stopped push or activation if it reports one.
+
+**Distribution.** It ships inside this repository, like the other `adopt:*` commands.
+- `package.json` gains the `adopt:record` script.
+- The README's adoption commands and the docs site's command list gain it.
+- The recovery page's *A creation stopped before its record* section replaces its hand
+  steps with the command, and keeps the push and activation step.
+- Nothing changes in AgentKit: `/setup-project` reports `new-repository`'s stop message,
+  which now names the command.
+
+**Failure modes.**
+
+| Boundary | What fails | Detected by | System does | Left behind |
+|---|---|---|---|---|
+| Name | pre-existing, excluded, recorded, or defined under the other owner | step 3 | `Managed` or `Excluded` | nothing |
+| Not a stopped creation | no YAML; progress in another phase; no repository in the state | steps 3–4 | `NotCreated`; the operator follows `Undefined` / `RecordMissing` guidance instead | nothing |
+| Identity | the output names another owner; `full_name` or id differs from the state | steps 4–5 | `IdentityMismatch`, reporting both values | nothing; reconciled by hand |
+| GitHub | token, rate limit, other API failure | `github.ts` | `NoToken`, `RateLimited`, `ApiFailed`; re-run | nothing |
+| OpenTofu | `init`, `show` or `output` fails | exit code | stop with OpenTofu's message; re-run | nothing |
+| Record write | the run stops between progress and record | the next `check:adoption` | `RecordMissing` again; re-running `adopt:record` accepts the `complete` progress (premise 6) | progress `complete`, no record |
+| Pull request | the record never reaches `main` | the checkout stays modified | `adopt:apply` refuses it (`NotOnMain`) as for any creation | modified record on the state host |
+
+**Concurrency and ordering.**
+- One writer. `adopt:record` holds the run lock and refuses while an adoption is pending,
+  so no `new-repository`, `new-project` or `adopt:*` run writes alongside it.
+- It only reads the state: `tofu show` and `tofu output` take no state lock, and no apply
+  runs. A concurrent `tofu apply` outside the scripts is what the run lock and I11 already
+  exclude.
+- Progress before record, as in D22: a stop between them leaves a harmless `complete`
+  progress file, which a re-run accepts.
+
+**Alternatives considered.**
+
+| Decision | Chosen | Rejected | Why rejected |
+|---|---|---|---|
+| Where the repair lives (D25) | a separate `adopt:record` command | `new-repository --resume` | resuming naturally continues to the push and activation (premise 3), and adds a third mode to `new-repository` and `new-project` |
+| | | `check:adoption --fix` | makes a read-only check that runs in CI write files, and repairs every `RecordMissing` at once instead of one named repository |
+| Identity proof | GitHub's id equal to the state's `repo_id` | GitHub's read alone, as `new-repository` does | right after its own apply `new-repository` knows the state is its own; a repair runs later, when a renamed or recreated repository could answer under the name |
+| Checks | the YAML's required checks | refuse unless `--required-check` repeats them | the operator would have to remember what a stopped run was given; the YAML is what that run wrote from them |
+| Owner | required `--owner` | default The-Running-Dev | a repair names its target; a default could reconcile the wrong owner's name |
+| Progress `complete` with no record | accepted and rewritten | refused | it is exactly what a stop between progress and record leaves; refusing it keeps the gap open |
+| Record write | one shared `writeCreatedRecord` | a copy in each command | two copies could drift into two record shapes |
+
+**Open questions.** None for the owner.
 
 ## Open questions
 
