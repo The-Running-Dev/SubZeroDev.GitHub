@@ -35,8 +35,9 @@ node scripts/new-project.ts --name SubZeroDev.Thing --language node --descriptio
 | `--name` | Required | Repository and project name. Letters, digits, `.`, `_` and `-` only. |
 | `--language` | Undecided | `node`, `csharp`, `rust`, `java` or `go`. Leave it out to defer the choice. |
 | `--path` | `../<name>` | Project folder. The default is a sibling of this repository. It must not exist. |
+| `--owner` | `The-Running-Dev` | `The-Running-Dev` or `AbsoluteZeroDev`: the account the repository is created under. |
 | `--description` | Empty | Repository description. |
-| `--visibility` | `public` | `public` or `private`. |
+| `--visibility` | `public` | `public` or `private`. Private needs `--owner AbsoluteZeroDev`; otherwise it is refused with `PlanForbidden` before the project folder is created. `--local-only` skips this check, because nothing is created on GitHub. |
 | `--topics` | None | Topics. Repeat the option or separate values with commas. |
 | `--required-check` | None | `context` or `context@integration_id`. Repeatable. |
 | `--client` | `both` | Which assistant instructions to write: `both`, `claude-code` (`CLAUDE.md`) or `codex` (`AGENTS.md`). |
@@ -49,7 +50,7 @@ node scripts/new-project.ts --name SubZeroDev.Thing --language node --descriptio
 | `--local-only` | Off | Scaffold and commit, but do not create the GitHub repository. |
 | `--plan-only` | Off | Scaffold and commit, then show the GitHub plan without applying it. |
 
-Option values are case-insensitive for `--language`, `--visibility` and `--client`. Any unknown option, or a positional argument, is refused.
+Option values are case-insensitive for `--language`, `--owner`, `--visibility` and `--client`. Any unknown option, or a positional argument, is refused.
 
 ## Languages
 

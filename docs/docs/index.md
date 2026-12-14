@@ -57,7 +57,8 @@ The project goes next to this repository (`../SubZeroDev.Thing`) unless `--path`
 - `--skip-validation` skips running the build and test commands. A failure there is reported, not fatal.
 - `--local-only` stops after the commit. Publish later with `new-repository.ts --path`.
 - `--plan-only` scaffolds and commits, then shows the GitHub plan without applying it.
-- `--visibility`, `--topics` and `--required-check` are passed to `new-repository.ts`.
+- `--owner` is `The-Running-Dev` (the default) or `AbsoluteZeroDev`, the account that owns the repository.
+- `--visibility`, `--topics` and `--required-check` are passed to `new-repository.ts`. A private repository needs `--owner AbsoluteZeroDev`: under The-Running-Dev it is refused with `PlanForbidden` before anything is written, because the Free plan cannot enforce its `Main` ruleset. `--local-only` skips this check, since nothing reaches GitHub.
 
 The Node starter requires Node.js 22.13+ on the 22.x line, or Node.js 24+. After `npm install`, run
 `npm run build`, `npm test`, `npm run lint`, then `npm start`. TypeScript source
@@ -109,7 +110,13 @@ Required status checks take `context` or `context@integration_id` (15368 is GitH
 node scripts/new-repository.ts --name SubZeroDev.Thing --required-check 'build / Result@15368'
 ```
 
-The repository is created under The-Running-Dev, in `repositories/The-Running-Dev/<name>.yaml`. Add `--plan-only` to see the plan without applying anything.
+The repository is created under The-Running-Dev, in `repositories/The-Running-Dev/<name>.yaml`, unless `--owner AbsoluteZeroDev` puts it under the organization, in `repositories/AbsoluteZeroDev/<name>.yaml`. `--visibility private` needs `--owner AbsoluteZeroDev`. A name has one owner: a name already defined, recorded or excluded under either owner is refused. Add `--plan-only` to see the plan without applying anything.
+
+```bash
+node scripts/new-repository.ts --name SubZeroDev.Thing --owner AbsoluteZeroDev --visibility private
+```
+
+The script records each repository it creates in `config/adoptions.json`, with its GitHub id and `Main` ruleset id, so `check:adoption` covers it like an adopted one.
 
 Every saved plan is checked immediately before apply: creation must create only the
 named repository and its `Main` ruleset; after pushing `main`, activation may only
@@ -118,7 +125,8 @@ attribute unchanged and known. Unrelated no-ops are allowed. Imports, moves, oth
 creates or updates, deletions and replacements are refused, even with `--force`, which
 only overwrites an existing definition. A preview does not authorize a later plan.
 `--target-scoped` is still accepted and changes nothing; `--capabilities` prints
-`{"targetScoped":true}` so callers can check for the guard before relying on it.
+`{"targetScoped":true,"owners":["The-Running-Dev","AbsoluteZeroDev"]}` so callers can check
+for the guard and the owners before relying on them.
 
 The script runs only on the state host, one run at a time, and refuses with
 `AdoptionPending` while an adoption is prepared but not applied.

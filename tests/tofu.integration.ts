@@ -59,10 +59,12 @@ describe('Definitions written by new-repository.ts, as OpenTofu reads them', { s
     const remote = join(folder, 'remote.git');
     createGitRepository(local, { commit: true });
     createGitRepository(remote, { bare: true });
-    const { mock, runner } = tofuMock({ repositoryName: 'Example.Repository', cloneUrl: remote });
-    mock.plans = acceptedPlans('Example.Repository', { withPath: true, publish: true });
+    // Private needs the organization (S8.3), so this definition is written under AbsoluteZeroDev.
+    const { mock, runner } = tofuMock({ repositoryName: 'Example.Repository', cloneUrl: remote, owner: 'AbsoluteZeroDev' });
+    mock.plans = acceptedPlans('Example.Repository', { withPath: true, publish: true, owner: 'AbsoluteZeroDev' });
     createRepository({
       name: 'Example.Repository',
+      owner: 'AbsoluteZeroDev',
       description: "It's: a [thing] # not a comment",
       visibility: 'private',
       topics: ['TypeScript', 'yes', '123'],
@@ -71,7 +73,7 @@ describe('Definitions written by new-repository.ts, as OpenTofu reads them', { s
       publish: true,
     }, testContext(root, { env: testEnv({ TF_VAR_state_passphrase: 'test-passphrase-0123', GITHUB_TOKEN: 'test-token' }), run: runner }));
 
-    const definition = join(root, 'repositories', 'The-Running-Dev', 'Example.Repository.yaml').replace(/\\/g, '/');
+    const definition = join(root, 'repositories', 'AbsoluteZeroDev', 'Example.Repository.yaml').replace(/\\/g, '/');
     const empty = join(folder, 'console');
     mkdirSync(empty);
     const result = spawnSync(tofu!, [`-chdir=${empty}`, 'console', '-no-color'], {

@@ -40,6 +40,19 @@ Every run records the state's serial and lineage in `.adoption/host.json`. A sta
 
 `adopt:apply` and `transfer` pick up where they stopped. An adoption whose progress is `applying` blocks a plain `tofu plan`, `new-repository.ts` and `new-project.ts` with `AdoptionPending` until `adopt:apply` finishes it. A transfer never sends a second request while one is pending; a `TransferTimeout` is resolved by running `transfer` again.
 
+## A creation stopped before its record
+
+`new-repository.ts` and `new-project.ts` write a repository's progress and adoption record only after its apply. A run that stopped between the two, or refused with `IdentityMismatch` after the apply, leaves `repositories/<owner>/<name>.yaml` and the repository in the state, but no record. `check:adoption` then reports `RecordMissing` for the YAML, and `Undefined` for the repository on GitHub.
+
+Running the script again refuses, because the YAML exists. Reconcile it by hand, on a branch, on the state host:
+
+1. Check the repository on GitHub under the owner its YAML names, and `tofu plan` shows no change for it.
+2. Add its record to `adoptions` in `config/adoptions.json`: `owner`, `name`, its GitHub `id`, its `Main` ruleset id as `main_ruleset_id` (from the `repositories` output), `previous_ruleset_ids: []`, its `checks` as in the YAML, `pins: {}`, `reductions: []` and `initialise_main: false`.
+3. Write `.adoption/progress/<owner>/<name>.json` with `"phase": "complete"`, the time, and the state's current serial.
+4. With `--path`, push `main` and activate the ruleset with a plain `tofu plan` and an apply of that saved plan, if the run stopped before them.
+
+Then run `npm run check:adoption`: `RecordMissing` and `Undefined` are gone.
+
 ## The `Main` ruleset was deleted or recreated: `BindingLost`
 
 `check:adoption` reports `BindingLost` when an adopted repository's live `Main` ruleset is not the one in the state.

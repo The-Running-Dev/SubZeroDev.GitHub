@@ -3,8 +3,8 @@
 
 import type { Owner } from './owners.ts';
 
-// The owner new-repository and new-project create under (repositories/The-Running-Dev/, the
-// default provider in providers.tf), and the nuget.org profile its packages are published under.
+// The owner new-repository and new-project create under when --owner is left out
+// (repositories/The-Running-Dev/, the default provider in providers.tf), and the nuget.org profile its packages are published under.
 export const defaultOwner: Owner = 'The-Running-Dev';
 export const nugetUser = 'therunningdev';
 // The caller workflow the C# starter writes; a nuget.org policy names this file.

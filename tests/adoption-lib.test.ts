@@ -14,15 +14,15 @@ import {
 } from '../scripts/lib/github.ts';
 import type { BranchRule, Ruleset } from '../scripts/lib/github.ts';
 import type { AdoptionRecord } from '../scripts/lib/owners.ts';
-import { renameWithRetry } from '../scripts/lib/owners.ts';
-import { assertAdoptionPlan, judgeMainRules } from '../scripts/lib/plan-guard.ts';
+import { ownerOption, renameWithRetry } from '../scripts/lib/owners.ts';
+import { assertAdoptionPlan, assertTargetScopedPlan, judgeMainRules } from '../scripts/lib/plan-guard.ts';
 import type { MainState, Plan, PlanBaseline } from '../scripts/lib/plan-guard.ts';
 import {
   canonical, compareProtection, effectiveProtection, emptyProtection, keptStricter, parseReduction, standardRules, unlisted,
 } from '../scripts/lib/protection.ts';
 import { acquireRunLock, assertStateHost, defaultMachine, takeOver } from '../scripts/lib/run-lock.ts';
 import { createWorld, emptyRepository, engineRepository, owner, readJsonFile, repositoryAddress, rulesetAddress, rulesetAfter, testMachine, writeJson } from './adoption-fakes.ts';
-import { memoryLog, tempDir } from './helpers.ts';
+import { acceptedPlans, memoryLog, tempDir } from './helpers.ts';
 
 function throwsCode(action: () => unknown, code: AdoptionCode, pattern?: RegExp): void {
   assert.throws(action, (error: unknown) => {
@@ -450,6 +450,29 @@ describe('plan guard (I5)', () => {
     assertAdoptionPlan({ resource_changes: [rulesetChange({ after })] }, [record], strict);
     throwsCode(() => assertAdoptionPlan({ resource_changes: [rulesetChange({})] }, [record], strict), 'ReductionNotApproved', /linear_history.*signatures.*lock_branch/);
   });
+});
+
+describe('owner option and owner-aware target guard (S8)', () => {
+  test('ownerOption falls back, matches either owner case-insensitively, and refuses anything else (S8.4)', () => {
+    assert.equal(ownerOption(undefined, 'The-Running-Dev'), 'The-Running-Dev');
+    assert.equal(ownerOption('absolutezerodev', 'The-Running-Dev'), 'AbsoluteZeroDev');
+    assert.equal(ownerOption('The-Running-Dev', 'AbsoluteZeroDev'), 'The-Running-Dev');
+    assert.throws(() => ownerOption('Someone', 'The-Running-Dev'),
+      { message: "InvalidOption: --owner must be one of The-Running-Dev, AbsoluteZeroDev; got 'Someone'." });
+  });
+
+  for (const [owner, other] of [['The-Running-Dev', 'AbsoluteZeroDev'], ['AbsoluteZeroDev', 'The-Running-Dev']] as const) {
+    test(`assertTargetScopedPlan under ${owner} accepts only its own module (S8.1, S8.7)`, () => {
+      for (const publish of [false, true]) {
+        const [create, activate] = acceptedPlans('X.Y', { withPath: true, publish, owner });
+        assertTargetScopedPlan({ resource_changes: create } as Plan, 'Create', 'X.Y', true, publish, owner);
+        assertTargetScopedPlan({ resource_changes: activate } as Plan, 'Activate', 'X.Y', true, publish, owner);
+        const [wrong] = acceptedPlans('X.Y', { withPath: true, publish, owner: other });
+        assert.throws(() => assertTargetScopedPlan({ resource_changes: wrong } as Plan, 'Create', 'X.Y', true, publish, owner),
+          /^Error: Target-scoped Create plan refuses change at module\./);
+      }
+    });
+  }
 });
 
 describe('Main verification', () => {

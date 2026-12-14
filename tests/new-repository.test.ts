@@ -12,7 +12,7 @@ import type { TestContext } from 'node:test';
 import { jsonText } from '../scripts/lib/owners.ts';
 import { createRepository } from '../scripts/new-repository.ts';
 import type { RepositoryOptions } from '../scripts/new-repository.ts';
-import { createGitRepository, git, repositoryRoot, testContext, testEnv, testRoot, tofuMock } from './helpers.ts';
+import { acceptedPlans, createGitRepository, git, repositoryRoot, testContext, testEnv, testRoot, tofuMock } from './helpers.ts';
 
 const name = 'Example.Repository';
 const passphrase = 'test-passphrase-0123';
@@ -129,10 +129,12 @@ describe('createRepository YAML', () => {
     assert.equal(readFileSync(definition, 'utf8'), "description: ''\nvisibility: public\npublish: true\n");
   });
 
-  test('writes private visibility', (t) => {
-    const { create, definition } = setup(t);
-    create({ visibility: 'private' });
-    assert.match(readFileSync(definition, 'utf8'), /^visibility: private$/m);
+  test('writes private visibility under AbsoluteZeroDev', (t) => {
+    const { create, mock, root } = setup(t);
+    mock.repositoryOwner = mock.outputOwner = 'AbsoluteZeroDev';
+    mock.plans = acceptedPlans(name, { withPath: false, owner: 'AbsoluteZeroDev' });
+    create({ visibility: 'private', owner: 'AbsoluteZeroDev' });
+    assert.match(readFileSync(join(root, 'repositories', 'AbsoluteZeroDev', `${name}.yaml`), 'utf8'), /^visibility: private$/m);
   });
 
   test('writes no auto_init without a path', (t) => {
@@ -606,10 +608,10 @@ describe('createRepository on the state host (S2.6, S2.7, S2.10)', () => {
     assert.deepEqual(mock.commands(), ['init', 'plan', 'show']);
   });
 
-  test('refuses a name already defined under AbsoluteZeroDev, before any plan', (t) => {
+  test('refuses a name already defined under AbsoluteZeroDev, before any plan (S8.5)', (t) => {
     const { create, mock, root, definition } = setup(t);
     writeJson(join(root, 'repositories', 'AbsoluteZeroDev', `${name}.yaml`), {});
-    assert.throws(() => create(), /repositories\/AbsoluteZeroDev\/Example\.Repository\.yaml already exists; a name has one owner\./);
+    assert.throws(() => create(), /^AdoptionError: Managed: Example\.Repository is defined under AbsoluteZeroDev in repositories\/AbsoluteZeroDev\/Example\.Repository\.yaml; a name has one owner\./);
     assert.deepEqual(mock.calls, []);
     assert.ok(!existsSync(definition));
   });
@@ -815,7 +817,22 @@ describe('new-repository.ts command line', () => {
   test('prints its capabilities', () => {
     const result = spawnSync(process.execPath, [script, '--capabilities'], { encoding: 'utf8' });
     assert.equal(result.status, 0);
-    assert.equal(result.stdout, '{"targetScoped":true}\n');
+    assert.equal(result.stdout, '{"targetScoped":true,"owners":["The-Running-Dev","AbsoluteZeroDev"]}\n');
+  });
+
+  test('refuses an --owner that is neither owner, naming both, and writes nothing (S8.4)', (t) => {
+    const root = testRoot(t);
+    const result = spawnSync(process.execPath, [script, '--name', 'Example.Thing', '--owner', 'Someone-Else'], { encoding: 'utf8', cwd: root });
+    assert.equal(result.status, 1);
+    assert.equal(result.stderr, "InvalidOption: --owner must be one of The-Running-Dev, AbsoluteZeroDev; got 'Someone-Else'.\n");
+    assert.ok(!existsSync(join(root, 'repositories', 'Someone-Else')));
+    assert.ok(!existsSync(join(repositoryRoot, 'repositories', 'Someone-Else')));
+  });
+
+  test('refuses --visibility private without --owner, before anything else (S8.3)', () => {
+    const result = spawnSync(process.execPath, [script, '--name', 'Example.Thing', '--visibility', 'private'], { encoding: 'utf8', env: { ...process.env, TF_VAR_state_passphrase: '' } });
+    assert.equal(result.status, 1);
+    assert.match(result.stderr, /^PlanForbidden: a private repository under The-Running-Dev /);
   });
 
   test('reports a refusal as one line and exit code 1', () => {
@@ -828,5 +845,104 @@ describe('new-repository.ts command line', () => {
     const result = spawnSync(process.execPath, [script, '--Name', 'x'], { encoding: 'utf8' });
     assert.equal(result.status, 1);
     assert.match(result.stderr, /Unknown option '--Name'/);
+  });
+});
+
+describe('createRepository under either owner (S8)', () => {
+  const azd = 'AbsoluteZeroDev';
+  const orgModule = `module.organization_repository["${name}"]`;
+  const readText = (path: string) => readFileSync(path, 'utf8');
+  const azdDefinition = (root: string) => join(root, 'repositories', azd, `${name}.yaml`);
+
+  function setupAzd(t: TestContext, withPath = false, publish = false) {
+    const context = withPath ? setupWithPath(t) : { ...setup(t), local: undefined, remote: undefined };
+    context.mock.repositoryOwner = context.mock.outputOwner = azd;
+    context.mock.plans = acceptedPlans(name, { withPath, publish, owner: azd });
+    return context;
+  }
+
+  test('writes the YAML, record and progress under AbsoluteZeroDev, and reads it there (S8.1)', (t) => {
+    const { create, mock, root, definition } = setupAzd(t);
+    create({ owner: azd, requiredChecks: ['build'] });
+    assert.equal(readText(azdDefinition(root)), "description: ''\nvisibility: public\nrequired_checks:\n  - context: 'build'\n");
+    assert.ok(!existsSync(definition));
+    const record = JSON.parse(readText(join(root, 'config', 'adoptions.json'))).adoptions[0];
+    assert.deepEqual([record.owner, record.name, record.id, record.main_ruleset_id], [azd, name, 4242, 3131]);
+    assert.equal(JSON.parse(readText(join(root, '.adoption', 'progress', azd, `${name}.json`))).phase, 'complete');
+    assert.ok(!existsSync(join(root, '.adoption', 'progress', 'The-Running-Dev', `${name}.json`)));
+    assert.deepEqual(mock.apiCalls.map((call) => call.path), [`repos/${azd}/${name}`]);
+  });
+
+  test('the guard accepts only the organization_repository module (S8.1)', (t) => {
+    const { create, mock, root } = setupAzd(t);
+    mock.plans = [creationPlan(false)];
+    assert.throws(() => create({ owner: azd }), new RegExp(`refuses change at module\\.repository\\["${name.replace('.', '\\.')}"\\]`));
+    assert.deepEqual(mock.commands(), ['init', 'plan', 'show']);
+    assert.ok(!existsSync(join(root, '.adoption', 'progress', azd)));
+    // Under its own module, a stray address under the other one is refused too.
+    const { create: again, mock: other } = setupAzd(t);
+    other.plans = [[...acceptedPlans(name, { withPath: false, owner: azd })[0] as ResourceChange[], change(repositoryAddress, ['create'], { after: { name } })]];
+    assert.throws(() => again({ owner: azd }), /Target-scoped Create plan refuses change at module\.repository\[/);
+  });
+
+  test('IdentityMismatch when the output or GitHub answers under The-Running-Dev', (t) => {
+    for (const mutate of [(mock: ReturnType<typeof tofuMock>['mock']) => { mock.outputOwner = 'The-Running-Dev'; },
+      (mock: ReturnType<typeof tofuMock>['mock']) => { mock.fullName = `The-Running-Dev/${name}`; }]) {
+      const { create, mock, root } = setupAzd(t);
+      const records = join(root, 'config', 'adoptions.json');
+      const before = existsSync(records) ? readText(records) : undefined;
+      mutate(mock);
+      assert.throws(() => create({ owner: azd }), /^AdoptionError: IdentityMismatch: /);
+      assert.ok(!existsSync(join(root, '.adoption', 'progress', azd)));
+      assert.equal(existsSync(records) ? readText(records) : undefined, before);
+    }
+  });
+
+  test('refuses private under The-Running-Dev before the run lock, writing nothing (S8.3)', (t) => {
+    for (const owner of [undefined, 'The-Running-Dev'] as const) {
+      const { create, mock, root, definition } = setup(t);
+      assert.throws(() => create({ visibility: 'private', owner }), /^AdoptionError: PlanForbidden: .*--owner AbsoluteZeroDev/);
+      assert.deepEqual(mock.calls, []);
+      assert.equal(mock.ghCalls, 0);
+      assert.ok(!existsSync(definition));
+      assert.ok(!existsSync(join(root, '.adoption', 'run.lock')));
+      assert.ok(!existsSync(join(root, 'config', 'adoptions.json')) || !readText(join(root, 'config', 'adoptions.json')).includes(name));
+    }
+  });
+
+  test('a YAML under the other owner fails Managed even with --force (S8.5)', (t) => {
+    const { create, mock, definition } = setupAzd(t);
+    mkdirSync(dirname(definition), { recursive: true });
+    writeFileSync(definition, 'description: old\n');
+    assert.throws(() => create({ owner: azd, force: true }), /^AdoptionError: Managed: Example\.Repository is defined under The-Running-Dev /);
+    assert.deepEqual(mock.calls, []);
+    assert.equal(readText(definition), 'description: old\n');
+  });
+
+  test('with --publish the release resources pass under the organization module, and the nuget policy names AbsoluteZeroDev (S8.7)', (t) => {
+    const { create, mock, ctx, root } = setupAzd(t, false, true);
+    create({ owner: azd, publish: true });
+    assert.deepEqual(mock.commands(), ['init', 'plan', 'show', 'apply', 'output']);
+    assert.match(readText(azdDefinition(root)), /^publish: true$/m);
+    assert.match(ctx.log.text(), /Repository owner: +AbsoluteZeroDev\n +Repository: +Example\.Repository/);
+    // The release resources under the other module are refused.
+    const { create: again, mock: other } = setupAzd(t, false, true);
+    other.plans = [publishPlan(false)];
+    assert.throws(() => again({ owner: azd, publish: true }), /Target-scoped Create plan refuses change at module\.repository\[/);
+  });
+
+  test('with --path pushes to the output clone URL, then activates only the organization module ruleset (S8.7)', (t) => {
+    const { create, mock, local, remote } = setupAzd(t, true);
+    create({ owner: azd, path: local });
+    assert.equal(git(local!, 'remote', 'get-url', 'origin'), remote);
+    assert.equal(git(remote!, 'rev-parse', 'main'), git(local!, 'rev-parse', 'main'));
+    const applied = mock.calls.filter((call) => call.command === 'apply').map((call) => JSON.parse(call.planJson!) as { resource_changes: ResourceChange[] });
+    assert.equal(applied.length, 2);
+    assert.deepEqual(applied[1]!.resource_changes.map((resource) => resource.address), [`${orgModule}.github_repository_ruleset.main`]);
+    assert.deepEqual(mock.calls.filter((call) => call.command === 'plan').map((call) => call.bootstrap), [JSON.stringify([name]), undefined]);
+    // The Activate plan for the other module is refused.
+    const { create: again, mock: other, local: otherLocal } = setupAzd(t, true);
+    other.plans = [acceptedPlans(name, { withPath: true, owner: azd })[0]!, activationPlan()];
+    assert.throws(() => again({ owner: azd, path: otherLocal }), /Target-scoped Activate plan refuses change at module\.repository\[/);
   });
 });
