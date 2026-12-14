@@ -646,6 +646,19 @@ describe('adopt:rebind', () => {
     assert.equal(world.tofu.rulesetIds.get(name), 950);
   });
 
+  // apply never changes a record, so a Main that apply created is known only to the state.
+  test('takes the old id from the state when the record has none', (t) => {
+    const world = adopted(t, [[engineRepository(), []]]);
+    assert.equal(record(world).main_ruleset_id, null);
+    assert.equal(world.tofu.rulesetIds.get(name), 900);
+    world.github.rulesets.set(name, [mainRuleset(950)]);
+    assert.deepEqual(rebindAdoption(owner, name, world.ctx, world.machine), { old: 900, current: 950 });
+    assert.equal(record(world).main_ruleset_id, 950);
+    assert.deepEqual(record(world).previous_ruleset_ids, [900]);
+    assert.equal(apply(world)[0].result, 'Adopted');
+    assert.equal(world.tofu.rulesetIds.get(name), 950);
+  });
+
   test('refuses to remove a state ruleset GitHub still has, or one whose id the state does not give', (t) => {
     const world = adopted(t);
     const kept = mainRuleset(77);
