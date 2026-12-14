@@ -39,6 +39,10 @@ state. "Fixture" means a fake runner or mocked-provider test, with no GitHub wri
    the default owner: a repository `new-repository` creates comes out clean in
    `check:adoption` because of its record alone. S8 adds `--owner`. S9 proves both live
    on a disposable repository.
+7. **S10–S11 — a creation stopped before its record (D24, D25).** S10 proves the riskiest
+   bet first, read-only on the state host: `tofu show -json` exposes the GitHub id the
+   state holds at a repository's module address. S10 then builds `adopt:record` on fixtures.
+   S11 proves it live on a disposable repository.
 
 ## S1 — Adopt one public repository end to end
 Status: done
@@ -774,3 +778,111 @@ Acceptance:
     exits 0.
 
 Out of scope: creating anything under The-Running-Dev live, and a private probe.
+
+## S10 — Repair a creation stopped before its record
+Status: todo
+Delivers: When creating a repository stops after GitHub has it but before its adoption
+record is written, the owner can run one command that checks it really is that repository
+and writes the record, instead of reconciling it by hand.
+
+Touches:
+- `scripts/record-repository.ts` (new: `recordRepository`, `writeCreatedRecord`, the
+  `adopt:record` command);
+- `scripts/new-repository.ts` (record write through `writeCreatedRecord`; stop message);
+- `scripts/lib/errors.ts` (`NotCreated`);
+- `package.json` (`adopt:record`);
+- `README.md`, `docs/docs/index.md` (generated), `docs/docs/15-recovery.md`;
+- tests: `tests/record-repository.test.ts` (new), `tests/new-repository.test.ts`.
+
+Depends on: none
+
+Acceptance:
+  - S10.1 *(read-only, on the state host, first)* The state read `adopt:record` uses
+    returns, for every repository in `config/adoptions.json`, the id its record holds.
+    It reads `repo_id` from `tofu show -json` at `moduleAddress(owner, name)`'s
+    `github_repository.this`, and runs no plan or apply. The pull request reports each
+    owner/name and the two ids.
+  - S10.2 Fixture, a stopped creation under `AbsoluteZeroDev`:
+    - setup: YAML with required checks `build` and `test@15368`; the state holding
+      `repo_id` 101 at `module.organization_repository["<name>"]`; the output naming
+      `AbsoluteZeroDev` with `ruleset_id` 202; GitHub answering `AbsoluteZeroDev/<name>`
+      with id 101; no record and no progress.
+    - `adopt:record --owner AbsoluteZeroDev --name <name>` exits 0.
+    - It writes `.adoption/progress/AbsoluteZeroDev/<name>.json` at `complete` with the
+      state's serial, and then a record holding:
+      - `id` 101 and `main_ruleset_id` 202;
+      - `checks` for `build` and `test` with integration id 15368;
+      - `previous_ruleset_ids: []`, `pins: {}`, `reductions: []`, `initialise_main:
+        false`.
+    - The record is in name order, and `preexisting` is byte-identical.
+    - `checkAdoption` on the result reports neither `RecordMissing` nor `Undefined` for
+      the repository.
+  - S10.3 The same fixture with a progress file already at `complete` exits 0, rewrites
+    the progress and appends the record.
+  - S10.4 Refusals from the files, each leaving every file byte-identical, with no
+    `tofu` and no `gh` call recorded:
+    - a pre-existing name, in any letter case, fails `Managed`;
+    - a name with a record under either owner fails `Managed`;
+    - a YAML under the other owner fails `Managed`;
+    - an excluded name fails `Excluded`;
+    - no YAML under the owner fails `NotCreated`;
+    - progress at `prepared`, `in_state` or `verified` fails `NotCreated`;
+    - progress at `applying` fails `AdoptionPending`.
+  - S10.5 No resource at the module address in the state fails `NotCreated`, with no
+    GitHub call recorded and nothing written.
+  - S10.6 Each case below fails `IdentityMismatch`, writes nothing, and names both
+    values:
+    - the output names the other owner, or has no entry;
+    - GitHub's `full_name` differs;
+    - GitHub's id differs from the state's `repo_id`.
+  - S10.7 Options and guards, each writing nothing:
+    - missing `--owner` or `--name`, or an owner other than the two, exits non-zero and
+      names the options;
+    - a live lock fails `RunLocked`;
+    - an incomplete record fails `AdoptionPending`.
+  - S10.8 Across S10.2–S10.7, the fake runner records no `tofu plan`, `tofu apply` or
+    `git` call, and only `GET` calls to GitHub.
+  - S10.9 `new-repository` writes its record through `writeCreatedRecord`, and every
+    existing `new-repository` and `new-project` test passes unchanged. A run that fails
+    after its apply and before its record prints `npm run adopt:record -- --owner <owner>
+    --name <name>` with its values, next to "the adoption record was not written".
+  - S10.10 Docs, passing the documentation gate:
+    - the README lists `adopt:record`;
+    - the recovery page's *A creation stopped before its record* section runs the
+      command instead of its hand steps, and keeps the push and activation step for
+      `--path`.
+  - S10.11 `npm run test:coverage` holds the existing thresholds.
+
+Out of scope:
+- changing `check:adoption`, including a `--fix` option;
+- finishing a stopped push or activation;
+- AgentKit's `/setup-project`;
+- any live write.
+
+## S11 — Prove the repair live
+Status: todo
+Delivers: The owner sees `adopt:record` rebuild, on a real repository, exactly the record
+that creating it wrote, and the repository then pass the adoption check and be archived
+cleanly.
+
+Touches: `repositories/AbsoluteZeroDev/`, `config/adoptions.json` (live; no code)
+
+Depends on: S10
+
+Acceptance:
+  - S11.1 *(live, disposable)* On the state host and on a branch,
+    `new-repository --owner AbsoluteZeroDev --name SubZeroDev.RecordProbe` creates a
+    public repository with an active `Main`. The run's record is copied aside; then the
+    record and the progress file are removed, simulating a stop. `check:adoption` reports
+    `RecordMissing` for it.
+  - S11.2 `npm run adopt:record -- --owner AbsoluteZeroDev --name
+    SubZeroDev.RecordProbe` exits 0 and writes a record equal, field for field, to the
+    one copied aside. Its pull request carries the YAML and `config/adoptions.json`
+    together.
+  - S11.3 After that pull request merges, `npm run check:adoption` exits 0 with no
+    findings, and a plain `tofu plan` reports no changes.
+  - S11.4 The probe is archived through a pull request that removes its YAML and record.
+    The saved plan destroys only its repository and `Main`. Afterwards `check:adoption`
+    exits 0 and a plain plan reports no changes.
+
+Out of scope: a real interrupted run, anything under The-Running-Dev, and a private probe.
