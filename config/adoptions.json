@@ -98,6 +98,17 @@
     },
     {
       "owner": "AbsoluteZeroDev",
+      "name": "SubZeroDev.Cleaner.Releases",
+      "id": 1496935585,
+      "main_ruleset_id": null,
+      "previous_ruleset_ids": [],
+      "checks": [],
+      "pins": {},
+      "reductions": [],
+      "initialise_main": false
+    },
+    {
+      "owner": "AbsoluteZeroDev",
       "name": "SubZeroDev.Dashboard",
       "id": 1440434221,
       "main_ruleset_id": 28389094,
