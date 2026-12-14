@@ -789,8 +789,8 @@ of hiding.
 | Options | private under The-Running-Dev | step 1 | `PlanForbidden` before the lock and before any scaffold | nothing |
 | Name | pre-existing, recorded, defined under the other owner, or excluded | step 3 | `Managed` or `Excluded` | nothing |
 | Creation apply | partial or failed | tofu exit code | stop with the existing stage message; no record | YAML; whatever the apply made |
-| Identity | GitHub or the output names another owner or repository | step 6 | `IdentityMismatch`; no record | YAML and state: `RecordMissing` until reconciled by hand (U8) |
-| Record write | the run stops between step 5 and step 7 | `checkAdoption` | `RecordMissing`, and `Undefined` for the live repository | YAML and state; reconciled by hand (U8) |
+| Identity | GitHub or the output names another owner or repository | step 6 | `IdentityMismatch`; no record | YAML and state: `RecordMissing` until `adopt:record` writes the record, once state and GitHub agree (D24) |
+| Record write | the run stops between step 5 and step 7 | `checkAdoption` | `RecordMissing`, and `Undefined` for the live repository | YAML and state; `adopt:record` writes the record (D24) |
 | Push or activation | `main` not pushed, or the ruleset left disabled | existing stage message; `checkAdoption` | the record stays; `PlanNotEmpty` and `VerifyMismatch` until finished | record, YAML, state; a disabled `Main` |
 | Pull request | the YAML and record never reach `main` | the checkout stays modified | `adopt:apply` refuses (`NotOnMain`); `/setup-project` opens the pull request | modified YAML and record on the state host |
 | Rebind | a created repository has no snapshot | rebind | takes one from GitHub before it writes progress `applying` | a snapshot |
