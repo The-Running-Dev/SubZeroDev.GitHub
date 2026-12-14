@@ -433,7 +433,9 @@ still holds it, rebind reads the id from the `repositories` output, and only if 
 answers 404 for that id does it run `tofu state rm` on that one address. Then:
 - **GitHub has a `Main` ruleset with a new id:** rebind writes that id into the record,
   appends the old one to `previous_ruleset_ids`, leaves `checks` unchanged, and sets
-  progress to `applying`. After the pull request merges, `adopt:apply` imports
+  progress to `applying`. The old id is the record's, or the state's when the record has
+  none, because `adopt:apply` created `Main` and never writes a record. After the pull
+  request merges, `adopt:apply` imports
   `<name>:<new id>` and verifies.
 - **GitHub has no `Main` ruleset:** rebind records `main_ruleset_id: null` the same way;
   after the merge `adopt:apply` creates one, which its guard allows.

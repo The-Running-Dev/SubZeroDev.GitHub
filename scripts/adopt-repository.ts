@@ -567,9 +567,10 @@ export function rebindAdoption(owner: Owner, name: string, ctx: Context, machine
     if (repository.id !== record.id) fail('IdentityMismatch', `${repository.full_name} has id ${repository.id}; its record says ${record.id}.`);
     const tofu = tofuRunner(ctx, session.token);
     const address = `${moduleAddress(owner, name)}.github_repository_ruleset.main`;
-    if (stateAddresses(tofu).has(address)) forgetDeletedRuleset(ctx, tofu, owner, name, address);
+    // apply never changes a record, so a Main that apply created is known only to the state.
+    const stateId = stateAddresses(tofu).has(address) ? forgetDeletedRuleset(ctx, tofu, owner, name, address) : null;
     const current = readMainRuleset(ctx, owner, name)?.id ?? null;
-    const old = record.main_ruleset_id;
+    const old = record.main_ruleset_id ?? stateId;
     if (old !== null) record.previous_ruleset_ids = [...record.previous_ruleset_ids, old];
     record.main_ruleset_id = current;
     // The first adoption removed classic protection; the snapshot takes what main has now, so
@@ -591,13 +592,14 @@ export function rebindAdoption(owner: Owner, name: string, ctx: Context, machine
 // A plan refreshes in memory only, so a Main ruleset deleted on GitHub stays in the state
 // until something writes the state (D20). Rebind removes that address, and only when GitHub
 // answers 404 for the id the state holds; apply then imports or creates Main.
-function forgetDeletedRuleset(ctx: Context, tofu: Tofu, owner: Owner, name: string, address: string): void {
+function forgetDeletedRuleset(ctx: Context, tofu: Tofu, owner: Owner, name: string, address: string): number {
   const output = JSON.parse(checked(tofu(['output', '-json', 'repositories'], []), 'output', 'PlanRefused')) as Record<string, { ruleset_id: number | string | null }>;
   const id = Number(output[name]?.ruleset_id);
   if (!Number.isInteger(id) || id <= 0) fail('InvalidOption', `${name}'s Main ruleset is in the state, which gives no id for it; there is nothing to rebind.`);
   if (rulesetExists(ctx, owner, name, id)) fail('InvalidOption', `${name}'s Main ruleset ${id} is in the state and on GitHub; there is nothing to rebind.`);
   checked(tofu(['state', 'rm', address], []), 'state rm', 'StateLocked');
   ctx.log.info(`${name}: removed ${address} from the state; GitHub no longer has ruleset ${id}.`);
+  return id;
 }
 
 // --- command line ------------------------------------------------------------------------------

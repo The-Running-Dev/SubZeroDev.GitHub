@@ -17,8 +17,11 @@ recover the binding except a plain `tofu apply`, which also applies every other 
 
 Chosen: `adopt:rebind` reads the id the state holds from the `repositories` output. Only
 when GitHub answers 404 for that id does it run `tofu state rm` on that one ruleset
-address, then record the live `Main` id or `null` as before. `adopt:apply` then imports or
-creates `Main` within its guard. A ruleset that still exists on GitHub is never removed.
+address, then record the live `Main` id or `null` as before. When the record has no id,
+because `adopt:apply` created `Main`, the state's id is the one appended to
+`previous_ruleset_ids` (the probe's first rebind recorded nothing). `adopt:apply` then
+imports or creates `Main` within its guard. A ruleset that still exists on GitHub is never
+removed.
 
 Rejected:
 - **`adopt:apply` detects the deleted ruleset itself:** apply runs from `origin/main` and
