@@ -511,8 +511,10 @@
       "owner": "The-Running-Dev",
       "name": "SubZeroDev.RecoveryProbe",
       "id": 1496497925,
-      "main_ruleset_id": null,
-      "previous_ruleset_ids": [],
+      "main_ruleset_id": 29494501,
+      "previous_ruleset_ids": [
+        29493783
+      ],
       "checks": [],
       "pins": {},
       "reductions": [],
