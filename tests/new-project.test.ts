@@ -343,6 +343,22 @@ describe('createProject end to end, with GitHub stood in for', () => {
     assert.equal(ctx.env.TF_VAR_bootstrap_repositories, undefined);
   });
 
+  test('writes progress complete and the full adoption record, as new-repository does (S7.9)', (t) => {
+    const { create, root } = publishing(t);
+    writeFileSync(join(root, 'terraform.tfstate'), `${JSON.stringify({ version: 4, serial: 21 })}\n`);
+    create({ language: 'node', requiredChecks: ['build'], skipValidation: true });
+    const progress = JSON.parse(read(join(root, '.adoption', 'progress', 'The-Running-Dev', `${name}.json`)));
+    assert.equal(progress.phase, 'complete');
+    assert.equal(progress.state_serial, 21);
+    assert.deepEqual(JSON.parse(read(join(root, 'config', 'adoptions.json'))), {
+      preexisting: [],
+      adoptions: [{
+        owner: 'The-Running-Dev', name, id: 4242, main_ruleset_id: 3131, previous_ruleset_ids: [], checks: [{ context: 'build' }],
+        pins: {}, reductions: [], initialise_main: false,
+      }],
+    });
+  });
+
   test('publishes a project without a language through the same createRepository steps', (t) => {
     const { create, mock, root, project, remote } = publishing(t);
     create({ description: 'Does a thing' });

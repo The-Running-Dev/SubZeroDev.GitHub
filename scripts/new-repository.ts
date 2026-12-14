@@ -9,7 +9,13 @@
 //
 // It runs only on the state host's primary checkout, holds .adoption/run.lock throughout
 // (RunLocked while another run holds it), and refuses while any adoption is not complete
-// (AdoptionPending), before any plan.
+// (AdoptionPending), before any plan. A name that is pre-existing or has an adoption record
+// is refused (Managed), and so is an excluded one (Excluded), even with --force.
+//
+// After the creation apply it reads the repository back from GitHub, then writes progress
+// `complete` and appends a full adoption record to config/adoptions.json (D22), so
+// check:adoption accepts the repository and adopt:rebind can recover its Main ruleset. With
+// --path both are written before main is pushed. Commit the YAML and the record together.
 //
 // With --path, the repository is created empty, the ruleset is applied disabled, the
 // local main branch is pushed, and the ruleset is then switched to active.
@@ -26,15 +32,17 @@
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { assertNoAdoptionPending } from './adopt-repository.ts';
+import { assertNoAdoptionPending, writeProgress } from './adopt-repository.ts';
 import type { Context } from './lib/context.ts';
 import { defaultContext } from './lib/context.ts';
-import { childEnvironment } from './lib/github.ts';
+import { AdoptionError, fail } from './lib/errors.ts';
+import { childEnvironment, readRepository, requiredCheck } from './lib/github.ts';
 import { choiceOption, listOption, parseOptions, requiredOption } from './lib/options.ts';
 import { assertNonDestructivePlan, assertTargetScopedPlan } from './lib/plan-guard.ts';
 import type { Phase, Plan } from './lib/plan-guard.ts';
 import type { ProcessOptions } from './lib/process.ts';
-import { definitionPath, owners } from './lib/owners.ts';
+import { assertNotExcluded, definitionPath, owners, readAdoptions, readExclusions, writeAdoptions } from './lib/owners.ts';
+import type { AdoptionRecord } from './lib/owners.ts';
 import { assertName } from './lib/project.ts';
 import { defaultOwner, nugetPolicyLines } from './lib/publishing.ts';
 import { acquireRunLock, defaultMachine } from './lib/run-lock.ts';
@@ -82,9 +90,16 @@ export function createRepositoryLocked(options: RepositoryOptions, ctx: Context)
   const { name, planOnly = false, force = false, publish = false } = options;
   assertName(name);
   const { root } = ctx;
+  // A name already listed is never created again, not even with --force (D22).
+  const adoptions = readAdoptions(root);
+  if (adoptions.preexisting.includes(name)) fail('Managed', `${name} is a pre-existing repository in config/adoptions.json.`);
+  const listed = adoptions.adoptions.find((record) => record.name === name);
+  if (listed) fail('Managed', `${name} has an adoption record under ${listed.owner} (id ${listed.id}).`);
+  assertNotExcluded(readExclusions(root), name);
   const definition = definitionPath(root, defaultOwner, name);
   const planFile = join(root, 'new-repository.tfplan');
   let creationApplied = false;
+  let recorded = false;
   let mainPushed = false;
   let applyStarted = false;
 
@@ -156,6 +171,30 @@ export function createRepositoryLocked(options: RepositoryOptions, ctx: Context)
     publish,
   });
 
+  // The record says what was created: GitHub's id, the Main ruleset from the state, and the
+  // YAML's required checks (D22). Progress comes first: a progress file with no record is
+  // harmless, while a record with no progress stops every plain plan.
+  const recordCreated = (): CreatedOutput => {
+    // Keyed by name, unique across owners; each value also names its owner.
+    const outputs = JSON.parse(tofu(['output', '-json', 'repositories'])) as Record<string, CreatedOutput>;
+    const output = outputs[name];
+    if (output?.owner !== defaultOwner) fail('IdentityMismatch', `the repositories output gives ${name} the owner ${output?.owner ?? 'none'}, not ${defaultOwner}.`);
+    const repository = readRepository({ ...ctx, env: { ...ctx.env, GITHUB_TOKEN: token } }, defaultOwner, name);
+    const rulesetId = Number(output.ruleset_id);
+    const record: AdoptionRecord = {
+      owner: defaultOwner, name, id: repository.id,
+      main_ruleset_id: output.ruleset_id !== null && Number.isInteger(rulesetId) && rulesetId > 0 ? rulesetId : null,
+      previous_ruleset_ids: [], checks: (options.requiredChecks ?? []).map(checkFrom), pins: {}, reductions: [], initialise_main: false,
+    };
+    writeProgress(ctx, defaultOwner, name, 'complete');
+    const latest = readAdoptions(root);
+    latest.adoptions = [...latest.adoptions, record].sort((a, b) => a.name < b.name ? -1 : 1);
+    writeAdoptions(root, latest);
+    recorded = true;
+    ctx.log.success(`${name}: adoption record written; commit ${definition} and config/adoptions.json together.`);
+    return output;
+  };
+
   const printPublishing = (): void => {
     if (!publish || planOnly) return;
     for (const line of nugetPolicyLines(name, defaultOwner)) ctx.log.info(line);
@@ -171,6 +210,9 @@ export function createRepositoryLocked(options: RepositoryOptions, ctx: Context)
 
     if (!path) {
       planAndApply('Create');
+      if (planOnly) return;
+      creationApplied = true;
+      recordCreated();
       printPublishing();
       return;
     }
@@ -181,9 +223,8 @@ export function createRepositoryLocked(options: RepositoryOptions, ctx: Context)
       if (planOnly) return;
       creationApplied = true;
 
-      // Keyed by name, unique across owners; each value also names its owner.
-      const outputs = JSON.parse(tofu(['output', '-json', 'repositories'])) as Record<string, { owner: string; http_clone_url: string }>;
-      git(['remote', 'add', 'origin', outputs[name].http_clone_url]);
+      const output = recordCreated();
+      git(['remote', 'add', 'origin', output.http_clone_url]);
       git(['push', '-u', 'origin', 'main'], { stdio: 'inherit' });
       mainPushed = true;
     } finally {
@@ -198,11 +239,15 @@ export function createRepositoryLocked(options: RepositoryOptions, ctx: Context)
       const progress = mainPushed
         ? 'Creation apply and main push completed; ruleset activation did not complete.'
         : creationApplied
-          ? 'Creation apply completed; main push did not complete.'
+          ? recorded ? 'Creation apply completed; main push did not complete.' : 'Creation apply completed; the adoption record was not written.'
           : applyStarted
             ? 'Creation apply did not complete and may have partially changed remote resources.'
             : 'No apply ran.';
-      throw new Error(`Target-scoped setup stopped: ${(error as Error).message} ${progress} Definition retained at ${definition}. Verify remote state before retrying; no rollback was attempted.`);
+      // An AdoptionError keeps its code, so a caller still sees IdentityMismatch or NoToken.
+      const coded = error instanceof AdoptionError ? error : undefined;
+      const reason = coded ? coded.message.slice(coded.code.length + 2) : (error as Error).message;
+      const message = `Target-scoped setup stopped: ${reason} ${progress} Definition retained at ${definition}. Verify remote state before retrying; no rollback was attempted.`;
+      throw coded ? new AdoptionError(coded.code, message) : new Error(message);
     }
     throw error;
   } finally {
@@ -211,6 +256,14 @@ export function createRepositoryLocked(options: RepositoryOptions, ctx: Context)
       else writeFileSync(definition, previous);
     }
   }
+}
+
+interface CreatedOutput { owner: string; http_clone_url: string; ruleset_id: number | string | null }
+
+// "context" or "context@integration_id", as repositoryYaml reads it.
+function checkFrom(check: string) {
+  const at = check.indexOf('@');
+  return at < 0 ? requiredCheck(check, null) : requiredCheck(check.slice(0, at), Number.parseInt(check.slice(at + 1), 10));
 }
 
 export const cliOptions = {

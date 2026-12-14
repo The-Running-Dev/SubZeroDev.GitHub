@@ -9,6 +9,7 @@ import { hostname } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, test } from 'node:test';
 import type { TestContext } from 'node:test';
+import { jsonText } from '../scripts/lib/owners.ts';
 import { createRepository } from '../scripts/new-repository.ts';
 import type { RepositoryOptions } from '../scripts/new-repository.ts';
 import { createGitRepository, git, repositoryRoot, testContext, testEnv, testRoot, tofuMock } from './helpers.ts';
@@ -153,7 +154,7 @@ describe('createRepository plan and apply', () => {
   test('runs init, plan, show and apply against the root, then removes the plan file', (t) => {
     const { create, mock, root, planFile } = setup(t);
     create();
-    assert.deepEqual(mock.commands(), ['init', 'plan', 'show', 'apply']);
+    assert.deepEqual(mock.commands(), ['init', 'plan', 'show', 'apply', 'output']);
     assert.ok(mock.calls[0].args.includes(`-chdir=${root}`));
     assert.ok(!existsSync(planFile));
   });
@@ -161,7 +162,7 @@ describe('createRepository plan and apply', () => {
   test('shows tofu init, plan and apply as they run and captures show', (t) => {
     const { create, mock } = setup(t);
     create();
-    assert.deepEqual(mock.calls.map((call) => call.stdio), ['inherit', 'inherit', undefined, 'inherit']);
+    assert.deepEqual(mock.calls.map((call) => call.stdio), ['inherit', 'inherit', undefined, 'inherit', undefined]);
   });
 
   test('sets no bootstrap variable without a path', (t) => {
@@ -611,6 +612,168 @@ describe('createRepository on the state host (S2.6, S2.7, S2.10)', () => {
     assert.throws(() => create(), /repositories\/AbsoluteZeroDev\/Example\.Repository\.yaml already exists; a name has one owner\./);
     assert.deepEqual(mock.calls, []);
     assert.ok(!existsSync(definition));
+  });
+});
+
+describe('createRepository records what it created (S7)', () => {
+  const writeJson = (path: string, value: unknown) => {
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, `${JSON.stringify(value)}\n`);
+  };
+  const otherRecord = (recordName: string, owner = 'The-Running-Dev') => ({
+    owner, name: recordName, id: 7, main_ruleset_id: 8, previous_ruleset_ids: [], checks: [], pins: {}, reductions: [], initialise_main: false,
+  });
+  const created = (checks: unknown[] = []) => ({
+    owner: 'The-Running-Dev', name, id: 4242, main_ruleset_id: 3131, previous_ruleset_ids: [], checks, pins: {}, reductions: [], initialise_main: false,
+  });
+  const progressFile = (root: string) => join(root, '.adoption', 'progress', 'The-Running-Dev', `${name}.json`);
+  const adoptionsFile = (root: string) => join(root, 'config', 'adoptions.json');
+  const readText = (path: string) => readFileSync(path, 'utf8');
+
+  // Two complete records on either side of the new name, and the state after the apply.
+  function listed(t: TestContext, path = false) {
+    const withPath = path ? setupWithPath(t) : undefined;
+    const context = withPath ?? setup(t);
+    const { root } = context;
+    const preexisting = ['SubZeroDev.Bravo', 'SubZeroDev.Alpha'];
+    writeJson(adoptionsFile(root), { preexisting, adoptions: [otherRecord('Aaa.First'), otherRecord('Zzz.Last', 'AbsoluteZeroDev')] });
+    writeJson(join(root, '.adoption', 'progress', 'The-Running-Dev', 'Aaa.First.json'), { phase: 'complete', at: '2026-12-12T00:00:00Z', state_serial: 1 });
+    writeJson(join(root, '.adoption', 'progress', 'AbsoluteZeroDev', 'Zzz.Last.json'), { phase: 'complete', at: '2026-12-12T00:00:00Z', state_serial: 1 });
+    writeJson(join(root, 'terraform.tfstate'), { version: 4, serial: 12 });
+    const local = withPath?.local;
+    return { ...context, local, preexisting };
+  }
+
+  test('writes progress complete with the state serial, then the record from GitHub and the state (S7.1)', (t) => {
+    const { create, mock, root, preexisting } = listed(t);
+    create({ requiredChecks: ['build', 'lint@15368'] });
+    assert.deepEqual(mock.commands(), ['init', 'plan', 'show', 'apply', 'output']);
+    const progress = JSON.parse(readText(progressFile(root)));
+    assert.equal(progress.phase, 'complete');
+    assert.equal(progress.state_serial, 12);
+    assert.equal(readText(adoptionsFile(root)), jsonText({
+      preexisting, adoptions: [otherRecord('Aaa.First'), created([{ context: 'build' }, { context: 'lint', integration_id: 15368 }]), otherRecord('Zzz.Last', 'AbsoluteZeroDev')],
+    }));
+    assert.deepEqual(mock.apiCalls, [{ path: `repos/The-Running-Dev/${name}`, token }]);
+  });
+
+  test('reads GitHub with the token from gh auth token, and leaves the caller environment alone (S7.1)', (t) => {
+    const { create, mock, ctx, root } = setup(t, { env: { TF_VAR_state_passphrase: passphrase } });
+    create({ requiredChecks: ['build'] });
+    assert.deepEqual(mock.apiCalls, [{ path: `repos/The-Running-Dev/${name}`, token: mock.ghToken }]);
+    assert.equal(ctx.env.GITHUB_TOKEN, undefined);
+    assert.deepEqual(JSON.parse(readText(adoptionsFile(root))).adoptions, [created([{ context: 'build' }])]);
+  });
+
+  test('writes the progress file before the record (S7.1)', (t) => {
+    const { create, root } = listed(t);
+    const before = readText(adoptionsFile(root));
+    // The record's atomic write cannot create its temporary file.
+    mkdirSync(`${adoptionsFile(root)}.adopt-tmp`);
+    assert.throws(() => create(), /Creation apply completed; the adoption record was not written\./);
+    assert.equal(JSON.parse(readText(progressFile(root))).phase, 'complete');
+    assert.equal(readText(adoptionsFile(root)), before);
+  });
+
+  test('a record with no Main ruleset id in the state records none', (t) => {
+    const { create, mock, root } = setup(t);
+    mock.rulesetId = null;
+    create();
+    assert.equal(JSON.parse(readText(adoptionsFile(root))).adoptions[0].main_ruleset_id, null);
+  });
+
+  test('with --path writes both before git push (S7.2)', (t) => {
+    const { create, ctx, root, local } = listed(t, true);
+    const run = ctx.run;
+    const atPush: boolean[] = [];
+    ctx.run = (command, args, options) => {
+      if (command === 'git' && args.includes('push')) atPush.push(existsSync(progressFile(root)), readText(adoptionsFile(root)).includes(`"${name}"`));
+      return run(command, args, options);
+    };
+    create({ path: local });
+    assert.deepEqual(atPush, [true, true]);
+  });
+
+  test('keeps the progress file and the record when the push fails (S7.2)', (t) => {
+    const { create, mock, root, local } = listed(t, true);
+    mock.cloneUrl = join(root, '..', 'does-not-exist.git');
+    assert.throws(() => create({ path: local }), /git push failed.*Creation apply completed; main push did not complete\./);
+    assert.equal(JSON.parse(readText(progressFile(root))).phase, 'complete');
+    assert.equal(JSON.parse(readText(adoptionsFile(root))).adoptions[1].name, name);
+  });
+
+  test('plan-only writes neither file (S7.3)', (t) => {
+    for (const path of [false, true]) {
+      const { create, mock, root, local } = listed(t, path);
+      const before = readText(adoptionsFile(root));
+      create({ planOnly: true, path: local });
+      assert.ok(!existsSync(progressFile(root)));
+      assert.equal(readText(adoptionsFile(root)), before);
+      assert.deepEqual(mock.apiCalls, []);
+    }
+  });
+
+  test('a failed creation apply writes neither file (S7.4)', (t) => {
+    for (const path of [false, true]) {
+      const { create, mock, root, local } = listed(t, path);
+      const before = readText(adoptionsFile(root));
+      mock.exitCodes.apply = 1;
+      assert.throws(() => create({ path: local }), /tofu apply failed/);
+      assert.ok(!existsSync(progressFile(root)));
+      assert.equal(readText(adoptionsFile(root)), before);
+      assert.deepEqual(mock.apiCalls, []);
+    }
+  });
+
+  test('IdentityMismatch when GitHub or the output names another owner, and neither file is written (S7.5)', (t) => {
+    const cases: Record<string, (mock: ReturnType<typeof tofuMock>['mock']) => void> = {
+      'GitHub full_name': (mock) => { mock.fullName = `Someone-Else/${name}`; },
+      'output owner': (mock) => { mock.outputOwner = 'AbsoluteZeroDev'; },
+    };
+    for (const [label, mutate] of Object.entries(cases)) {
+      for (const path of [false, true]) {
+        const { create, mock, root, local } = listed(t, path);
+        const before = readText(adoptionsFile(root));
+        mutate(mock);
+        assert.throws(() => create({ path: local }),
+          /^AdoptionError: IdentityMismatch: Target-scoped setup stopped: .*Creation apply completed; the adoption record was not written\./, label);
+        assert.ok(!existsSync(progressFile(root)), label);
+        assert.equal(readText(adoptionsFile(root)), before, label);
+        if (local) assert.equal(git(local, 'remote'), '', label);
+      }
+    }
+  });
+
+  test('refuses a pre-existing, recorded or excluded name before any tofu call, even with --force (S7.6)', (t) => {
+    const cases: Record<string, [string, (root: string) => void]> = {
+      preexisting: ['Managed', (root) => writeJson(adoptionsFile(root), { preexisting: [name], adoptions: [] })],
+      recorded: ['Managed', (root) => writeJson(adoptionsFile(root), { preexisting: [], adoptions: [otherRecord(name, 'AbsoluteZeroDev')] })],
+      excluded: ['Excluded', (root) => writeJson(join(root, 'config', 'adoption-exclusions.json'), { repositories: [{ owner: 'The-Running-Dev', name, id: 9, baseline: {} }] })],
+    };
+    for (const [label, [code, arrange]] of Object.entries(cases)) {
+      for (const force of [false, true]) {
+        const { create, mock, root, definition } = setup(t);
+        arrange(root);
+        // A recorded name has its progress complete, so AdoptionPending does not answer first.
+        writeJson(join(root, '.adoption', 'progress', 'AbsoluteZeroDev', `${name}.json`), { phase: 'complete', at: '2026-12-12T00:00:00Z', state_serial: 1 });
+        const before = readText(adoptionsFile(root));
+        assert.throws(() => create({ force }), new RegExp(`^AdoptionError: ${code}: ${name.replace('.', '\\.')} `), label);
+        assert.deepEqual(mock.calls, [], label);
+        assert.equal(mock.ghCalls, 0, label);
+        assert.ok(!existsSync(definition), label);
+        assert.ok(!existsSync(progressFile(root)), label);
+        assert.equal(readText(adoptionsFile(root)), before, label);
+        assert.ok(!existsSync(join(root, '.adoption', 'run.lock')), label);
+      }
+    }
+  });
+
+  test('a same-owner YAML with no record still needs --force, then is recorded (S7.6)', (t) => {
+    const { create, root, definition } = setup(t);
+    writeFileSync(definition, 'description: old\n');
+    assert.throws(() => create(), /already exists\. Edit it and run tofu apply, or re-run with --force/);
+    create({ force: true });
+    assert.deepEqual(JSON.parse(readText(adoptionsFile(root))).adoptions, [created()]);
   });
 });
 

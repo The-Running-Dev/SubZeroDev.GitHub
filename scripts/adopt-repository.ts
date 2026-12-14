@@ -117,7 +117,8 @@ function stateSerial(root: string): number | null {
   return readJson<{ serial?: number }>(join(root, 'terraform.tfstate'))?.serial ?? null;
 }
 
-function writeProgress(ctx: Context, owner: Owner, name: string, phase: Phase): void {
+// new-repository also writes `complete` for a repository it created (D22).
+export function writeProgress(ctx: Context, owner: Owner, name: string, phase: Phase): void {
   const progress: Progress = { phase, at: new Date().toISOString(), state_serial: stateSerial(ctx.root) };
   writeFileAtomic(progressPath(ctx.root, owner, name), jsonText(progress));
 }
@@ -575,10 +576,14 @@ export function rebindAdoption(owner: Owner, name: string, ctx: Context, machine
     record.main_ruleset_id = current;
     // The first adoption removed classic protection; the snapshot takes what main has now, so
     // apply does not read its own removal as a change. The baseline protection stays.
+    // A repository new-repository created has no snapshot; rebind takes one now, so the
+    // apply that follows has a baseline to compare against (D22).
     const snapshot = readJson<Snapshot>(snapshotPath(ctx.root, owner, name));
     if (snapshot) {
       snapshot.classic_protection = readClassicProtection(ctx, owner, name, 'main');
       writeFileAtomic(snapshotPath(ctx.root, owner, name), jsonText(snapshot));
+    } else {
+      writeFileAtomic(snapshotPath(ctx.root, owner, name), jsonText(takeSnapshot(ctx, owner, name)));
     }
     writeAdoptions(ctx.root, adoptions);
     writeProgress(ctx, owner, name, 'applying');
