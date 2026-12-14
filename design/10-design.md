@@ -831,7 +831,8 @@ chosen (D25).
 1. The repair covers one case only: a YAML under `repositories/<owner>/` whose repository
    the state holds at `moduleAddress(owner, name)`, with no adoption record. A repository
    missing from the state is refused: one made by hand, or a YAML never applied, stays
-   `Undefined` / `RecordMissing`, so D21's premise 3 holds.
+   `Undefined` / `RecordMissing`, so D21's premise 3 holds. So is one whose `Main` ruleset
+   the state does not hold: its creation apply did not finish (D26).
 2. Identity is proved, not assumed:
    - GitHub's `full_name` is `<owner>/<name>`;
    - GitHub's id equals the `repo_id` the state holds;
@@ -868,8 +869,8 @@ adoption record was not written" names the command, with its owner and name fill
 - `RecordOptions`: `owner: Owner` and `name: string`, both required. A repair names its
   target; there is no default owner.
 - In memory only:
-  - the state's `repo_id` at `moduleAddress(owner, name)`'s `github_repository.this`,
-    read with `tofu show -json`;
+  - the state's `repo_id` at `moduleAddress(owner, name)`'s `github_repository.this`, and
+    the `ruleset_id` at its `github_repository_ruleset.main`, read with `tofu show -json`;
   - the `repositories` output entry for `name`;
   - GitHub's repository read under `<owner>/<name>`.
 
@@ -897,15 +898,15 @@ adoption record was not written" names the command, with its owner and name fill
    - `Excluded`: the name is in the exclusion list;
    - `NotCreated`: there is no `repositories/<owner>/<name>.yaml`, or the progress file is
      in a phase other than `complete`.
-4. Read the state: `tofu init`, then `tofu show -json` for the `repo_id` at
-   `moduleAddress(owner, name)` (none: `NotCreated`), and `tofu output -json repositories`
-   (an entry naming another owner, or none: `IdentityMismatch`).
+4. Read the state: `tofu init`, then `tofu show -json` for the `repo_id` and the `Main`
+   `ruleset_id` at `moduleAddress(owner, name)` (either missing: `NotCreated`), and
+   `tofu output -json repositories` (an entry naming another owner, or none:
+   `IdentityMismatch`).
 5. Read the repository from GitHub under `<owner>/<name>`: `full_name` must match, and its
    id must equal the state's `repo_id` (`IdentityMismatch`).
 6. Read the YAML's required checks.
 7. `writeCreatedRecord`: progress `complete` with the current state serial, then the
-   record, with `main_ruleset_id` from the output (null when the output has none, as in
-   `new-repository`).
+   record, with `main_ruleset_id` from the state's ruleset.
 8. Print what is left: commit the YAML and `config/adoptions.json` in one pull request,
    then run `check:adoption`, and finish a stopped push or activation if it reports one.
 
@@ -923,6 +924,7 @@ adoption record was not written" names the command, with its owner and name fill
 |---|---|---|---|---|
 | Name | pre-existing, excluded, recorded, or defined under the other owner | step 3 | `Managed` or `Excluded` | nothing |
 | Not a stopped creation | no YAML; progress in another phase; no repository in the state | steps 3–4 | `NotCreated`; the operator follows `Undefined` / `RecordMissing` guidance instead | nothing |
+| Unfinished apply | the state holds the repository but no `Main` ruleset | step 4 | `NotCreated`; the operator applies a saved plan that creates it, then re-runs (D26) | nothing |
 | Identity | the output names another owner; `full_name` or id differs from the state | steps 4–5 | `IdentityMismatch`, reporting both values | nothing; reconciled by hand |
 | GitHub | token, rate limit, other API failure | `github.ts` | `NoToken`, `RateLimited`, `ApiFailed`; re-run | nothing |
 | OpenTofu | `init`, `show` or `output` fails | exit code | stop with OpenTofu's message; re-run | nothing |

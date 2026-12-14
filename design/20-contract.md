@@ -481,7 +481,7 @@ One error class, `AdoptionError`, with a `code`; no bare `Error` from new code.
 | `StateRolledBack` | `assertStateHost` | the state's serial is below, or its lineage differs from, what the last run recorded | no | restore the state from Dropbox version history |
 | `RunLocked` | `acquireRunLock`, takeover | a live run holds the lock, or a run on another host does; another run is replacing a dead lock; the lock is unreadable | yes (same host) | wait, re-run; another host: takeover |
 | `Excluded` | `assertNotExcluded` | name in exclusion list | no | stop, report |
-| `NotCreated` | `adopt:record` | no YAML under the owner; a progress file in a phase other than `complete`; or no repository in the state at `moduleAddress(owner, name)` | no | stop; it is not a stopped creation, so follow the `Undefined` / `RecordMissing` guidance |
+| `NotCreated` | `adopt:record` | no YAML under the owner; a progress file in a phase other than `complete`; or no repository or no `Main` ruleset in the state at `moduleAddress(owner, name)` | no | stop; with no ruleset, finish the apply from a saved plan and re-run (D26); otherwise follow the `Undefined` / `RecordMissing` guidance |
 | `NotFound` | `github.ts` | 404 on a repository or ruleset | no | stop; for prepare under AbsoluteZeroDev, run the transfer first |
 | `PlanForbidden` | `github.ts`, `new-repository` | 403 "Upgrade to GitHub Pro"; or `--visibility private` with The-Running-Dev | no | stop, report "transfer first"; a baseline records it as `unavailable`; `new-repository` writes nothing |
 | `RateLimited` | `github.ts` | 403/429 with rate-limit headers | yes, after reset | stop the run; re-run resumes |

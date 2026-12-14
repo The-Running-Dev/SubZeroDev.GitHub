@@ -4,8 +4,9 @@
 //
 // The name must be one new-repository could have created: not pre-existing, recorded or
 // defined under the other owner (Managed), not excluded (Excluded), with its YAML under
-// --owner, no progress but `complete`, and its repository in the state (NotCreated). The
-// state's repo_id, the repositories output and GitHub must agree (IdentityMismatch).
+// --owner, no progress but `complete`, and its repository and Main ruleset in the state
+// (NotCreated). The state's repo_id, the repositories output and GitHub must agree
+// (IdentityMismatch).
 //
 // Runs on the state host's primary checkout, with GITHUB_TOKEN and TF_VAR_state_passphrase.
 //
@@ -93,20 +94,25 @@ function record({ owner, name }: RecordOptions, ctx: Context, tofu: Tofu): Adopt
   };
   read(['init', '-input=false'], { stdio: 'inherit' });
 
-  const address = `${moduleAddress(owner, name)}.github_repository.this`;
-  const stateId = repoId(JSON.parse(read(['show', '-json'])).values?.root_module, address);
-  if (stateId === undefined) fail('NotCreated', `the state holds no ${address}.`);
-  const outputs = JSON.parse(read(['output', '-json', 'repositories'])) as Record<string, { owner?: string; ruleset_id?: number | string | null }>;
+  const module = moduleAddress(owner, name);
+  const state: StateModule | undefined = JSON.parse(read(['show', '-json'])).values?.root_module;
+  const stateId = stateValues(state, `${module}.github_repository.this`)?.repo_id;
+  if (stateId === undefined) fail('NotCreated', `the state holds no ${module}.github_repository.this.`);
+  // A creation with no Main ruleset did not finish its apply, so it is not recorded.
+  const rulesetId = stateValues(state, `${module}.github_repository_ruleset.main`)?.ruleset_id;
+  if (rulesetId === undefined) {
+    fail('NotCreated', `the state holds no ${module}.github_repository_ruleset.main, so the creation apply did not finish; apply it from a saved plan first.`);
+  }
+  const outputs = JSON.parse(read(['output', '-json', 'repositories'])) as Record<string, { owner?: string }>;
   const output = outputs[name];
   if (output?.owner !== owner) fail('IdentityMismatch', `the repositories output gives ${name} the owner ${output?.owner ?? 'none'}, not ${owner}.`);
   const repository = readRepository(ctx, owner, name);
   if (repository.id !== stateId) fail('IdentityMismatch', `${owner}/${name} has id ${repository.id} on GitHub and ${stateId} in the state.`);
 
   const definition = readFileSync(definitionPath(ctx.root, owner, name), 'utf8');
-  const rulesetId = Number(output.ruleset_id);
   const created: AdoptionRecord = {
     owner, name, id: repository.id,
-    main_ruleset_id: output.ruleset_id !== null && Number.isInteger(rulesetId) && rulesetId > 0 ? rulesetId : null,
+    main_ruleset_id: rulesetId,
     previous_ruleset_ids: [],
     checks: readDefinitionProtection(definition).required_checks.map((check) => requiredCheck(check.context, check.integration_id ?? null)),
     pins: {}, reductions: [], initialise_main: false,
@@ -116,18 +122,18 @@ function record({ owner, name }: RecordOptions, ctx: Context, tofu: Tofu): Adopt
 }
 
 interface StateModule {
-  resources?: Array<{ address: string; values?: { repo_id?: number } }>;
+  resources?: Array<{ address: string; values?: { repo_id?: number; ruleset_id?: number } }>;
   child_modules?: StateModule[];
 }
 
-// The repo_id `tofu show -json` holds at address, or undefined.
-function repoId(module: StateModule | undefined, address: string): number | undefined {
+// The values `tofu show -json` holds at address, or undefined.
+function stateValues(module: StateModule | undefined, address: string): { repo_id?: number; ruleset_id?: number } | undefined {
   if (!module) return undefined;
   const found = module.resources?.find((resource) => resource.address === address);
-  if (found) return found.values?.repo_id;
+  if (found) return found.values;
   for (const child of module.child_modules ?? []) {
-    const id = repoId(child, address);
-    if (id !== undefined) return id;
+    const values = stateValues(child, address);
+    if (values !== undefined) return values;
   }
   return undefined;
 }

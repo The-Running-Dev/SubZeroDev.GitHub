@@ -12,7 +12,7 @@ import type { AdoptionRecord, Owner } from '../scripts/lib/owners.ts';
 import { acquireRunLock } from '../scripts/lib/run-lock.ts';
 import { recordRepository, run } from '../scripts/record-repository.ts';
 import {
-  createWorld, engineRepository, mainRuleset, organization, owner, readJsonFile, repositoryAddress, testMachine, writeJson,
+  createWorld, engineRepository, mainRuleset, organization, owner, readJsonFile, repositoryAddress, rulesetAddress, testMachine, writeJson,
 } from './adoption-fakes.ts';
 import type { World } from './adoption-fakes.ts';
 import { repositoryRoot, testRoot } from './helpers.ts';
@@ -22,6 +22,8 @@ const definition = "description: ''\nvisibility: public\nrequired_checks:\n  - c
 
 interface Fixture {
   stateId?: number | null;
+  // The Main ruleset the state holds; null is an apply that stopped before it.
+  stateRuleset?: number | null;
   output?: { owner: string; ruleset_id: string | null } | null;
   yaml?: boolean;
 }
@@ -44,12 +46,15 @@ function progress(world: World, progressOwner: Owner, progressName: string, phas
 
 // A creation under AbsoluteZeroDev that stopped before its record.
 function setup(t: TestContext, fixture: Fixture = {}): World {
-  const { stateId = 101, output = { owner: organization, ruleset_id: '202' }, yaml = true } = fixture;
+  const { stateId = 101, stateRuleset = 202, output = { owner: organization, ruleset_id: '202' }, yaml = true } = fixture;
   const world = createWorld(t, [[engineRepository({ id: 101, name, owner: organization }), [mainRuleset(202)]]]);
   // The lock's release writes the state's identity here; matching it keeps the file as it is.
   writeJson(join(world.root, '.adoption', 'host.json'), { host: world.machine.host, since: '2026-12-01T00:00:00Z', state_serial: 7, state_lineage: 'lineage' });
   if (yaml) write(world, `repositories/${organization}/${name}.yaml`, definition);
-  const resources = stateId === null ? [] : [{ address: repositoryAddress(name, organization), values: { repo_id: stateId } }];
+  const address = repositoryAddress(name, organization);
+  const resources: Array<{ address: string; values: Record<string, number> }> = [];
+  if (stateId !== null) resources.push({ address, values: { repo_id: stateId } });
+  if (stateRuleset !== null) resources.push({ address: rulesetAddress(name, organization), values: { ruleset_id: stateRuleset } });
   world.tofu.queue('init', {});
   world.tofu.queue('show', {
     stdout: JSON.stringify({ values: { root_module: { child_modules: [{ address: `module.organization_repository["${name}"]`, resources }] } } }),
@@ -109,11 +114,6 @@ describe('adopt:record', () => {
     assert.deepEqual(about.filter((finding) => finding.kind === 'RecordMissing' || finding.kind === 'Undefined'), []);
   });
 
-  test('records no ruleset id where the output has none', (t) => {
-    const world = setup(t, { output: { owner: organization, ruleset_id: null } });
-    assert.equal(record(world).main_ruleset_id, null);
-  });
-
   test('accepts progress already complete and rewrites it (S10.3)', (t) => {
     const world = setup(t);
     progress(world, organization, name, 'complete');
@@ -157,6 +157,15 @@ describe('adopt:record proof of identity', () => {
     refuses(world, /^AdoptionError: NotCreated: the state holds no /);
     assert.deepEqual(world.github.calls, []);
   });
+
+  // An apply that failed on the ruleset may or may not have written the output.
+  for (const [label, output] of [['and no output entry', null], ['and an output without its id', { owner: organization, ruleset_id: null }]] as const) {
+    test(`refuses a repository with no Main ruleset in the state ${label}, before GitHub`, (t) => {
+      const world = setup(t, { stateRuleset: null, output });
+      refuses(world, /^AdoptionError: NotCreated: the state holds no module\..*\.github_repository_ruleset\.main, so the creation apply did not finish/);
+      assert.deepEqual(world.github.calls, []);
+    });
+  }
 
   const cases: Array<[string, RegExp, Fixture, ((world: World) => void)?]> = [
     ['an output naming the other owner', /IdentityMismatch: .* owner The-Running-Dev, not AbsoluteZeroDev/, { output: { owner, ruleset_id: '202' } }],
