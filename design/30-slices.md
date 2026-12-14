@@ -861,6 +861,11 @@ Out of scope:
 
 ## S11 — Prove the repair live
 Status: todo
+S11 ran live 2026-12-15 on the disposable `AbsoluteZeroDev/SubZeroDev.RecordProbe`. It stays `todo`: S11.3 and S11.4 ask `check:adoption` for no findings, and it reports one for `AbsoluteZeroDev/SubZeroDev.Cleaner.Releases`, a repository outside this slice that was already reported before the run.
+- S11.1 met: `new-repository` created the public repository (id 1496997054) with `Main` 29528703 `active`; after its record and progress file were removed, `check:adoption` reported `RecordMissing`.
+- S11.2 met: `adopt:record` exited 0 and wrote a record equal in all 9 fields to the one copied aside; #115 carried the YAML and `config/adoptions.json` together.
+- S11.3 met for the probe only: after #115, a plain `tofu plan -detailed-exitcode` reported no changes and `check:adoption` had no finding for the probe, but exited 1 on the unrelated one.
+- S11.4 met except the same finding: #116 removed the YAML and record; the saved archive plan destroyed only the probe's repository and `Main` (0 added, 0 changed, 2 destroyed), the repository is archived, and a plain plan then showed no changes.
 Delivers: The owner sees `adopt:record` rebuild, on a real repository, exactly the record
 that creating it wrote, and the repository then pass the adoption check and be archived
 cleanly.
