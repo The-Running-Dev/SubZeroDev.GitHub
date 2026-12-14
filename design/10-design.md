@@ -427,12 +427,18 @@ read and the delete, which follows it at once. GitHub's delete has no condition 
 current value, so this is not detectable. It is accepted and documented (D8).
 
 **Rebind (`adopt:rebind`, on a branch; pass-2 F10).** For a completed record whose `Main`
-ruleset address has left state (the provider drops it from state on a 404):
+ruleset is gone from GitHub. A plan refreshes in memory only, so the state keeps the
+ruleset's address until something writes the state (observed in S6.9, D20). When the state
+still holds it, rebind reads the id from the `repositories` output, and only if GitHub
+answers 404 for that id does it run `tofu state rm` on that one address. Then:
 - **GitHub has a `Main` ruleset with a new id:** rebind writes that id into the record,
   appends the old one to `previous_ruleset_ids`, leaves `checks` unchanged, and sets
   progress to `applying`. After the pull request merges, `adopt:apply` imports
   `<name>:<new id>` and verifies.
-- **GitHub has no `Main` ruleset:** `adopt:apply` creates one, which its guard allows.
+- **GitHub has no `Main` ruleset:** rebind records `main_ruleset_id: null` the same way;
+  after the merge `adopt:apply` creates one, which its guard allows.
+
+Without rebind, `adopt:apply` reports the record `AlreadyAdopted` and changes nothing.
 
 The converge check reports the lost binding as `BindingLost`. Import blocks exist only
 while `adopt:apply` runs for a name, so a stale import id in a record is never acted on.
@@ -585,7 +591,7 @@ pull. The docs site gets three pages:
 | Classic removal | already gone | "Branch not protected" | treat as done | nothing |
 | Initial commit | contents API fails | status code | stop before planning that repository | no branch; re-run retries |
 | Initial commit | another writer created `main` first | create-only write / re-read | `BaselineChanged`, refresh required | no ruleset; their commit |
-| Ruleset binding | the provider dropped the ruleset from state | converge check | `BindingLost`; `adopt:rebind` or a create | protection unchanged on GitHub |
+| Ruleset binding | the `Main` ruleset was deleted or recreated on GitHub | converge check | `BindingLost`; `adopt:rebind`, then `adopt:apply` | protection unchanged on GitHub |
 | Transfer | source id differs from the entry, or the name redirects | id and `full_name` compare | `IdentityMismatch`, no request | phase file `snapshot` at most |
 | Transfer | destination name cannot be proven vacant | vacancy proof | `VacancyUnproven` or `TargetNameTaken`, no request | phase `snapshot` |
 | Transfer | unaccepted risk category in the snapshot | snapshot | `TransferRisk`, no request | phase `snapshot` (re-taken next run) |

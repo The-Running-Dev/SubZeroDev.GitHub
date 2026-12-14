@@ -192,6 +192,7 @@ export interface ClassicProtection { checks: RequiredCheck[]; raw: unknown }   /
 export function readRepository(ctx: Context, owner: Owner, name: string): RepositoryState;       // 404 → NotFound
 export function readRepositoryById(ctx: Context, id: number): RepositoryState;                   // 404 → NotFound
 export function readRuleset(ctx: Context, owner: Owner, name: string, id: number): Ruleset;      // 404 → NotFound
+export function rulesetExists(ctx: Context, owner: Owner, name: string, id: number): boolean;  // false only on 404
 export function readMainRuleset(ctx: Context, owner: Owner, name: string): Ruleset | null;       // null only when the list has no "Main"
 export function readRulesForBranch(ctx: Context, owner: Owner, name: string, branch: string): BranchRule[];
 export function readClassicProtection(ctx: Context, owner: Owner, name: string, branch: string): ClassicProtection | null;  // null only on "Branch not protected"
@@ -472,8 +473,8 @@ One error class, `AdoptionError`, with a `code`; no bare `Error` from new code.
   computed values. The real GameEngine plan had none.
 - **U5** — *Settled (pass-2 F10):* import blocks exist only for names in `var.adopt`, so a
   record's ruleset id is acted on only by `adopt:apply`. The id changes only through
-  `adopt:rebind`. Whether the provider imports a rebound id cleanly is proven in a
-  disposable repository in S1.
+  `adopt:rebind`, which first removes a deleted ruleset still in the state (D20). Whether
+  the provider imports a rebound id cleanly is proven in a disposable repository in S6.9.
 - **U6** — Whether GitHub still returns check runs on the head and recorded merge commits
   of merged pull requests whose head branch was deleted. Advisory only; S1.29 records it.
 - **U7** — How a repository created by `new-repository` / `new-project` after adoption is

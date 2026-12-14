@@ -44,14 +44,18 @@ Every run records the state's serial and lineage in `.adoption/host.json`. A sta
 
 `check:adoption` reports `BindingLost` when an adopted repository's live `Main` ruleset is not the one in the state.
 
-- **Deleted.** Run `npm run adopt:apply`. It creates a new `Main` ruleset with the recorded checks and verifies it.
-- **Recreated by hand with a new id.** On a branch, point the record at it:
+In both cases, on a branch, on the state host, run:
 
-  ```bash
-  npm run adopt:rebind -- --owner <owner> --name <name>
-  ```
+```bash
+npm run adopt:rebind -- --owner <owner> --name <name>
+```
 
-  The record keeps its `checks` and lists the old id in `previous_ruleset_ids`. After the pull request merges, `npm run adopt:apply` imports the new ruleset and verifies it.
+The state still names the old ruleset, because a plan does not write the state. Rebind removes that one address with `tofu state rm`, and only after GitHub answers 404 for its id. The record keeps its `checks` and lists the old id in `previous_ruleset_ids`.
+
+- **Deleted.** The record's `main_ruleset_id` becomes `null`. After the pull request merges, `npm run adopt:apply` creates a new `Main` ruleset with the recorded checks and verifies it.
+- **Recreated by hand with a new id.** The record points at the new id. After the pull request merges, `npm run adopt:apply` imports that ruleset and verifies it.
+
+`adopt:apply` alone reports the repository `AlreadyAdopted` and changes nothing.
 
 A plain `tofu plan` never imports in either case.
 

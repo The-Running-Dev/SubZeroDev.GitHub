@@ -143,6 +143,11 @@ export function readRuleset(ctx: Context, owner: Owner, name: string, id: number
   };
 }
 
+// False only on a 404 for that id: GitHub no longer has the ruleset.
+export function rulesetExists(ctx: Context, owner: Owner, name: string, id: number): boolean {
+  return call(ctx, `repos/${owner}/${name}/rulesets/${id}`, { allow: [404] }).status !== 404;
+}
+
 // The repository's own ruleset named Main; null only when the list has none.
 export function readMainRuleset(ctx: Context, owner: Owner, name: string): Ruleset | null {
   const list = call(ctx, `repos/${owner}/${name}/rulesets?per_page=100`).body as Array<{ id: number; name: string; source_type: string }>;

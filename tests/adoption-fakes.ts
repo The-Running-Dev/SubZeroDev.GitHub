@@ -422,7 +422,15 @@ export function createWorld(t: TestContext, repositories: Array<[FakeRepository,
     const queued = tofu.results.get(rest[0]);
     if (queued?.length) return queued.shift()!;
     switch (rest[0]) {
-      case 'state': return result([...tofu.state].join('\n'));
+      case 'state': {
+        if (rest[1] !== 'rm') return result([...tofu.state].join('\n'));
+        for (const address of rest.slice(2)) {
+          tofu.state.delete(address);
+          const name = /\["([^"]+)"\]/.exec(address)?.[1];
+          if (name && address.endsWith('.github_repository_ruleset.main')) tofu.rulesetIds.delete(name);
+        }
+        return result(`Removed ${rest.length - 2} object(s).`);
+      }
       case 'plan': {
         const out = rest.find((arg) => arg.startsWith('-out='))!.slice('-out='.length);
         writeFileSync(out, JSON.stringify({ resource_changes: tofu.planFor(adopt) }));

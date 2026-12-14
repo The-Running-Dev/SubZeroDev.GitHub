@@ -58,7 +58,7 @@ It then plans the adoption and refuses a plan that deletes, moves or reaches out
 
 A repository with no commits gets a first commit on `main`. When `Main` does not verify, classic protection stays and the command fails. A stopped run picks up where it stopped. Until then a plain `tofu plan` refuses to run, and `new-repository.ts` and `new-project.ts` refuse with `AdoptionPending` until every adoption is complete.
 
-**Rebind.** When someone recreates an adopted repository's `Main` ruleset, `npm run adopt:rebind -- --owner <owner> --name <name>` points the record at the new ruleset on a branch, and the next `adopt:apply` imports it.
+**Rebind.** When someone deletes or recreates an adopted repository's `Main` ruleset, `npm run adopt:rebind -- --owner <owner> --name <name>` on a branch drops the deleted ruleset from the state and points the record at the new one, or at none. After the merge, the next `adopt:apply` imports the new ruleset or creates one.
 
 Only the state host runs these commands; see [Recovery](15-recovery.md) when it is lost.
 
