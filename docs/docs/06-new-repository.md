@@ -47,7 +47,7 @@ The token is added to the environment of `tofu` only.
 
 ## Create an empty repository
 
-Names are compared case-insensitively. Without `--path`, the script:
+Names are compared with `config/adoptions.json` and the exclusions case-insensitively, as GitHub compares them; a definition under the other owner is found by its exact file name. Without `--path`, the script:
 
 1. writes the definition;
 2. runs `tofu init`;

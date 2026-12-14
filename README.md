@@ -53,7 +53,7 @@ The project goes next to this repository (`../SubZeroDev.Thing`) unless `--path`
 - `--local-only` stops after the commit. Publish later with `new-repository.ts --path`.
 - `--plan-only` scaffolds and commits, then shows the GitHub plan without applying it.
 - `--owner` is `The-Running-Dev` (the default) or `AbsoluteZeroDev`, the account that owns the repository.
-- `--visibility`, `--topics` and `--required-check` are passed to `new-repository.ts`. A private repository needs `--owner AbsoluteZeroDev`: under The-Running-Dev it is refused with `PlanForbidden` before anything is written, because the Free plan cannot enforce its `Main` ruleset.
+- `--visibility`, `--topics` and `--required-check` are passed to `new-repository.ts`. A private repository needs `--owner AbsoluteZeroDev`: under The-Running-Dev it is refused with `PlanForbidden` before anything is written, because the Free plan cannot enforce its `Main` ruleset. `--local-only` skips this check, since nothing reaches GitHub.
 
 The Node starter requires Node.js 22.13+ on the 22.x line, or Node.js 24+. After `npm install`, run
 `npm run build`, `npm test`, `npm run lint`, then `npm start`. TypeScript source

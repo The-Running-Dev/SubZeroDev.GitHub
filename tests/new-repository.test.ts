@@ -889,9 +889,12 @@ describe('createRepository under either owner (S8)', () => {
     for (const mutate of [(mock: ReturnType<typeof tofuMock>['mock']) => { mock.outputOwner = 'The-Running-Dev'; },
       (mock: ReturnType<typeof tofuMock>['mock']) => { mock.fullName = `The-Running-Dev/${name}`; }]) {
       const { create, mock, root } = setupAzd(t);
+      const records = join(root, 'config', 'adoptions.json');
+      const before = existsSync(records) ? readText(records) : undefined;
       mutate(mock);
       assert.throws(() => create({ owner: azd }), /^AdoptionError: IdentityMismatch: /);
       assert.ok(!existsSync(join(root, '.adoption', 'progress', azd)));
+      assert.equal(existsSync(records) ? readText(records) : undefined, before);
     }
   });
 
