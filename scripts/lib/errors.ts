@@ -11,7 +11,7 @@ export type AdoptionCode =
   | 'BaselineChanged' | 'InitFailed' | 'PlanRefused' | 'PlanStale' | 'ApplyFailed'
   | 'VerifyFailed' | 'ConfirmationRequired' | 'StateLocked' | 'InvalidOption'
   | 'NotListed' | 'NotApproved' | 'TargetNameTaken' | 'VacancyUnproven' | 'TransferRisk'
-  | 'TransferRefused' | 'TransferTimeout' | 'TransferLoss';
+  | 'TransferRefused' | 'TransferTimeout' | 'TransferLoss' | 'AdoptionDrift';
 
 export class AdoptionError extends Error {
   readonly code: AdoptionCode;

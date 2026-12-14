@@ -17,6 +17,7 @@ Each part has its own page on the [documentation site](/):
 - [Plan guards](/plan-guards): what is checked before every apply.
 - [OpenTofu configuration](/opentofu-configuration) and [day-to-day operations](/operations): changing, importing and archiving repositories.
 - [Generated projects](/generated-projects): the files a new project starts with.
+- [Adoption and transfer](/adoption-and-transfer) and [recovery](/recovery): bringing existing repositories of both owners under management, moving private ones to AbsoluteZeroDev, checking that adoption is complete, and what to do when the state host is lost.
 - [Testing and CI](/testing-and-ci) and [script internals](/script-internals): for changing this repository.
 
 ## What every repository gets
@@ -163,9 +164,11 @@ npm run adopt:prepare -- --owner The-Running-Dev --name SubZeroDev.Thing
 npm run adopt:prepare -- --owner AbsoluteZeroDev --name SubZeroDev.Infra
 ```
 
-After that pull request merges, `npm run adopt:apply` on the state host imports the repository and its `Main` ruleset, verifies `Main`, and only then removes classic branch protection. [Day-to-day operations](/operations) covers reductions, pins, `adopt:rebind` and `adopt:takeover`.
+After that pull request merges, `npm run adopt:apply` on the state host imports the repository and its `Main` ruleset, verifies `Main`, and only then removes classic branch protection. A plain `tofu apply` never adopts. [Adoption and transfer](/adoption-and-transfer) covers reductions, pins and `adopt:rebind`; [recovery](/recovery) covers `adopt:takeover`.
 
-A private repository of The-Running-Dev moves to AbsoluteZeroDev first, where rulesets work on private repositories. `transfer:prepare` writes its entry in `config/transfers.json` on a branch; after that merges, `npm run transfer -- --name <name>` at a terminal checks the name is free, snapshots what the move could lose, asks for the repository id, sends the request and compares the result. [Day-to-day operations](/operations) covers the refusals and `accept`.
+A private repository of The-Running-Dev moves to AbsoluteZeroDev first, where rulesets work on private repositories. `transfer:prepare` writes its entry in `config/transfers.json` on a branch; after that merges, `npm run transfer -- --name <name>` at a terminal checks the name is free, snapshots what the move could lose, asks for the repository id, sends the request and compares the result. [Adoption and transfer](/adoption-and-transfer) covers the refusals and `accept`.
+
+`npm run check:adoption` on the state host reports any `SubZeroDev.*` repository of either owner that is not managed or excluded as recorded, and exits non-zero when it finds one.
 
 ## Test
 

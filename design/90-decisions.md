@@ -444,8 +444,8 @@ classic protection through a plan (would need a delete exception in the plan gua
 ## Open
 - **Owner decisions from pass 2:** none open. D8, D9 and D10 are decided (D11, D12, D13).
 - **Premises and approach:** all confirmed (D3, D11–D15).
-- **Design and contract:** the design's open questions, and contract Unresolved U2, U4 and
-  U6. U4 is decided at S1.9.
+- **Design and contract:** the design's open questions, and contract Unresolved U2, U4, U6
+  and U7. U4 is decided at S1.9.
 - **Implementation-dependent:**
   - pass-2 F10's import-by-id after a ruleset is recreated (S1.32, disposable repository);
   - F3's residual race window, which is documented, not closed.

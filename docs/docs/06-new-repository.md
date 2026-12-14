@@ -108,7 +108,7 @@ A refusal prints one line on stderr and exits with code 1.
 | `repositories/AbsoluteZeroDev/<name>.yaml already exists; a name has one owner.` | The name is managed under the other owner. |
 | `AdoptionPending: adoptions not complete: <owner/name,…>; run adopt:apply first.` | An adoption is prepared but not applied. |
 | `RunLocked: <command> (pid <n>) holds …` | Another run holds `.adoption/run.lock`. |
-| `NotPrimaryCheckout: …`, `WrongHost: …` or `StateRolledBack: …` | The script runs outside the state host's primary checkout, or the state is older than the last run left it. See [Day-to-day operations](10-operations.md#bring-an-existing-repository-under-management). |
+| `NotPrimaryCheckout: …`, `WrongHost: …` or `StateRolledBack: …` | The script runs outside the state host's primary checkout, or the state is older than the last run left it. See [Recovery](15-recovery.md). |
 | `<path> has no local main branch to push.` | The folder has no `main`. |
 | `<path> already has an origin remote; …` | The folder is already connected to a remote. |
 | `Target-scoped <phase> plan refuses change at <address>.` | The plan changes something other than this repository. |

@@ -305,7 +305,7 @@ export type Finding =
   | { kind: 'VerifyMismatch'; owner: Owner; name: string; reasons: string[] }
   | { kind: 'ChecksDropped'; owner: Owner; name: string; missing: RequiredCheck[] }
   | { kind: 'ExcludedChanged'; name: string; fields: Array<{ path: string; before: unknown; after: unknown }> };
-export function checkAdoption(ctx: Context): { findings: Finding[]; observations: Record<string, ReturnType<typeof observeChecks>> };
+export function checkAdoption(ctx: Context, machine?: Machine): { findings: Finding[]; observations: Record<string, ReturnType<typeof observeChecks>> };
 ```
 
 **Callers may rely on:**
@@ -444,7 +444,7 @@ One error class, `AdoptionError`, with a `code`; no bare `Error` from new code.
 | `IdentityMismatch` | prepare, apply, transfer, check | repository id ≠ recorded id, or `full_name` ≠ the expected owner/name | no | stop, report both |
 | `BaselineChanged` | apply, `initialiseMain` | live protection or branch facts differ from the snapshot or from the pre-plan read | no | skip the repository, keep classic; `adopt:prepare --refresh` and a new pull request |
 | `InitFailed` | apply | initial commit rejected for another reason | yes | stop before planning; re-run |
-| `PlanRefused` | `assertAdoptionPlan` | plan breaks I5 | no | stop before apply, print the offending addresses |
+| `PlanRefused` | `assertAdoptionPlan`, check | plan breaks I5; for check, `tofu plan`, `show` or `output` fails other than on a canary | no | stop before apply, print the offending addresses; check prints OpenTofu's message |
 | `PlanStale` | apply | OpenTofu rejects the saved plan twice | yes | re-run |
 | `ApplyFailed` | apply | `tofu apply` non-zero | yes | stop; progress stays `applying`; remove no classic protection |
 | `VerifyFailed` | apply | `verifyMainRules` returns `Mismatch` | no | keep classic protection; print reasons; continue with the next repository; exit non-zero |
@@ -458,6 +458,7 @@ One error class, `AdoptionError`, with a `code`; no bare `Error` from new code.
 | `TransferTimeout` | transfer | id not readable under the new owner within `waitSeconds` | yes | re-run; it resumes at `requested` |
 | `TransferLoss` | transfer | post-transfer read differs from the snapshot outside `accept` and `accepted_losses` | no | phase `loss`; exit non-zero on this and every re-run until the entry accepts the losses or they are restored |
 | `StateLocked` | prepare, apply, check | OpenTofu reports its lock held | yes | wait, re-run |
+| `AdoptionDrift` | check | `checkAdoption` returns findings | no | print the report; exit non-zero naming the finding kinds |
 
 ## Unresolved
 
@@ -475,3 +476,7 @@ One error class, `AdoptionError`, with a `code`; no bare `Error` from new code.
   disposable repository in S1.
 - **U6** — Whether GitHub still returns check runs on the head and recorded merge commits
   of merged pull requests whose head branch was deleted. Advisory only; S1.29 records it.
+- **U7** — How a repository created by `new-repository` / `new-project` after adoption is
+  listed. It has a YAML and state but is neither `preexisting` (which never grows) nor
+  adopted, so `checkAdoption` reports it as `Undefined` and `RecordMissing`. Found in S6;
+  no repository has been created that way since adoption began.

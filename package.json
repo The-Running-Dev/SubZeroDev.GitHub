@@ -22,7 +22,8 @@
     "adopt:rebind": "node scripts/adopt-repository.ts rebind",
     "adopt:takeover": "node scripts/adopt-repository.ts takeover",
     "transfer:prepare": "node scripts/transfer-repository.ts prepare",
-    "transfer": "node scripts/transfer-repository.ts transfer"
+    "transfer": "node scripts/transfer-repository.ts transfer",
+    "check:adoption": "node scripts/check-adoption.ts"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",

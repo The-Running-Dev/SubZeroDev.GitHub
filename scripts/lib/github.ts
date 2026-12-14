@@ -3,7 +3,7 @@
 // variables, and turns the status into a result or an AdoptionError (design/20-contract.md).
 
 import type { Context } from './context.ts';
-import { fail } from './errors.ts';
+import { AdoptionError, fail } from './errors.ts';
 import { pause } from './owners.ts';
 import type { Owner } from './owners.ts';
 
@@ -287,10 +287,10 @@ function pages(ctx: Context, path: string, key?: string, perPage = 100): Array<{
   }
 }
 
-function list(ctx: Context, path: string, key?: string, perPage = 100): any[] {
+function list(ctx: Context, path: string, key?: string, perPage = 100, what = 'the transfer snapshot'): any[] {
   const all = pages(ctx, path, key, perPage);
   const refused = all.find((page) => page.status >= 300);
-  if (refused) fail('ApiFailed', `GET ${path}: ${refused.status}; the transfer snapshot would be incomplete.`);
+  if (refused) fail('ApiFailed', `GET ${path}: ${refused.status}; ${what} would be incomplete.`);
   return all.flatMap((page) => page.items);
 }
 
@@ -438,4 +438,54 @@ function oidcWorkflows(ctx: Context, base: string): string[] {
     })
     .map((entry) => String(entry.path))
     .sort();
+}
+
+// --- the check's reads ------------------------------------------------------------------------
+
+export interface ListedRepository { id: number; name: string; private: boolean }
+
+// The owner's unarchived SubZeroDev.* repositories, private ones included: the token is the
+// user (affiliation=owner) or an organization admin (type=all).
+export function listOwnerRepositories(ctx: Context, owner: Owner): ListedRepository[] {
+  const path = owner === 'The-Running-Dev' ? 'user/repos?affiliation=owner' : `orgs/${owner}/repos?type=all`;
+  return list(ctx, path, undefined, 100, `the ${owner} inventory`)
+    .filter((repository) => repository.full_name === `${owner}/${repository.name}` && repository.archived !== true && String(repository.name).startsWith('SubZeroDev.'))
+    .map((repository) => ({ id: repository.id, name: repository.name, private: repository.private === true }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export interface Baseline {
+  settings: unknown;
+  rulesets: Record<string, unknown> | { unavailable: string };
+  rules_for_main: unknown[] | { unavailable: string };
+  classic_protection: unknown;
+}
+
+// What GitHub refuses on this plan is recorded as unavailable, so a later upgrade shows up as a
+// change rather than a failure.
+function available<T>(read: () => T): T | { unavailable: string } {
+  try {
+    return read();
+  } catch (error) {
+    if (error instanceof AdoptionError && error.code === 'PlanForbidden') return { unavailable: error.code };
+    throw error;
+  }
+}
+
+// An excluded repository's settings and protection, normalised as config/adoption-exclusions.json
+// records them (design/20-contract.md). null when the repository is gone.
+export function readBaseline(ctx: Context, owner: Owner, name: string): Baseline | null {
+  let settings: unknown;
+  try {
+    settings = readRepository(ctx, owner, name).settings;
+  } catch (error) {
+    if (error instanceof AdoptionError && error.code === 'NotFound') return null;
+    throw error;
+  }
+  const rulesets = available(() => Object.fromEntries((call(ctx, `repos/${owner}/${name}/rulesets?per_page=100`).body as Array<{ id: number }>)
+    .map((entry) => [String(entry.id), readRuleset(ctx, owner, name, entry.id).raw])));
+  const rules = available(() => normalise(readRulesForBranch(ctx, owner, name, 'main')) as unknown[]);
+  const classic = available(() => readClassicProtection(ctx, owner, name, 'main')?.raw ?? 'none');
+  const classicPart: unknown = typeof classic === 'object' && classic !== null && 'unavailable' in classic ? `unavailable:${classic.unavailable}` : classic;
+  return { settings, rulesets, rules_for_main: rules, classic_protection: classicPart };
 }
