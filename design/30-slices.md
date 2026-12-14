@@ -35,6 +35,10 @@ state. "Fixture" means a fake runner or mocked-provider test, with no GitHub wri
    - branchless initialisation: S3.15.
 4. **S4 and S5** — the remaining adoptions under each owner, after S2 (S4 also after S1).
 5. **S6** — the converge check and docs.
+6. **S7–S9 — created repositories (D21, D22).** S7 proves the riskiest bet first, under
+   the default owner: a repository `new-repository` creates comes out clean in
+   `check:adoption` because of its record alone. S8 adds `--owner`. S9 proves both live
+   on a disposable repository.
 
 ## S1 — Adopt one public repository end to end
 Status: done
@@ -637,3 +641,132 @@ Acceptance:
     - a plain `tofu plan` never imports in any of these states.
 Out of scope: scheduling the check in CI (the state is local), an owner option for
 `new-repository` / `new-project`.
+
+## S7 — Record the repositories the scripts create
+Status: todo
+Delivers: The owner can create a repository with `new-repository` or `new-project` and
+have the adoption check accept it straight away, and recover its `Main` ruleset the same
+way as an adopted repository.
+
+Touches:
+- `scripts/new-repository.ts`;
+- `scripts/adopt-repository.ts` (`writeProgress` exported; `rebindAdoption` snapshot);
+- tests: `tests/new-repository.test.ts`, `tests/new-project.test.ts`,
+  `tests/check-adoption.test.ts`, `tests/adopt-repository.test.ts`.
+
+Depends on: none
+
+Acceptance:
+  - S7.1 Fixture, without `--path` and with `--required-check build`: after the creation
+    apply,
+    - `.adoption/progress/The-Running-Dev/<name>.json` holds phase `complete` and the
+      state serial after the apply;
+    - `config/adoptions.json` gains one record with:
+      - the id GitHub returns;
+      - `main_ruleset_id` from the `repositories` output;
+      - `checks` holding `build`;
+      - `previous_ruleset_ids: []`, `pins: {}`, `reductions: []`, `initialise_main: false`;
+    - the progress file is written before the record;
+    - `preexisting` is byte-identical.
+  - S7.2 Fixture with `--path`: the progress file and the record exist before
+    `git push` runs. When the push fails, both stay, and the error still says "Creation
+    apply completed; main push did not complete."
+  - S7.3 Plan-only writes no progress file and no record; `config/adoptions.json` is
+    byte-identical.
+  - S7.4 When the creation apply exits non-zero, no progress file and no record are
+    written.
+  - S7.5 When GitHub returns a `full_name` other than `The-Running-Dev/<name>`, or the
+    output's `owner` differs, the run fails `IdentityMismatch` and writes neither file.
+  - S7.6 Each of these fails before any `tofu` call, even with `--force`, and writes
+    nothing:
+    - a name in `preexisting` → `Managed`;
+    - a name with an adoption record → `Managed`;
+    - an excluded name → `Excluded`.
+
+    A YAML under the same owner with no record still needs `--force`, as today.
+  - S7.7 `check:adoption` fixtures:
+    - a repository with the record from S7.1, its state, its YAML and no snapshot → no
+      findings;
+    - the same repository without the record → `RecordMissing`, as before.
+  - S7.8 Fixture: `adopt:rebind` on a created repository with no snapshot writes a
+    snapshot before progress `applying`; the `adopt:apply` that follows reports
+    `Adopted`, not `BaselineChanged`.
+  - S7.9 Fixture: `new-project` without `--local-only` produces the same progress file
+    and record as S7.1.
+
+Out of scope:
+- `--owner` (S8);
+- AgentKit's `/setup-project`;
+- a repair command for a creation stopped before its record (U8).
+
+## S8 — Create repositories under either owner
+Status: todo
+Delivers: The owner can create a repository, or scaffold and publish a project, directly
+under AbsoluteZeroDev instead of creating it under The-Running-Dev and transferring it.
+
+Touches:
+- `scripts/new-repository.ts`;
+- `scripts/new-project.ts`;
+- `scripts/lib/plan-guard.ts` (`assertTargetScopedPlan` takes the owner);
+- `README.md`;
+- `docs/docs/14-adoption-and-transfer.md`, `docs/docs/15-recovery.md`;
+- tests: `tests/new-repository.test.ts`, `tests/new-project.test.ts`,
+  `tests/adoption-lib.test.ts`.
+
+Depends on: S7
+
+Acceptance:
+  - S8.1 Fixture, `--owner AbsoluteZeroDev`:
+    - the YAML is written to `repositories/AbsoluteZeroDev/<name>.yaml`;
+    - the guard accepts a creation plan under `module.organization_repository["<name>"]`;
+    - the guard refuses a plan with any address under `module.repository["<name>"]`;
+    - the record's `owner` is `AbsoluteZeroDev`, and the progress file is under
+      `.adoption/progress/AbsoluteZeroDev/`.
+  - S8.2 Without `--owner`, every existing `new-repository` and `new-project` test passes
+    unchanged, and the YAML is under `repositories/The-Running-Dev/`.
+  - S8.3 `--visibility private` with no `--owner` or with `--owner The-Running-Dev` fails
+    `PlanForbidden` before the run lock, writing no file. `new-project` fails the same way
+    before it creates the project folder.
+  - S8.4 `--owner` with any value other than the two owners exits non-zero, names both,
+    and writes nothing.
+  - S8.5 A YAML for the name under the other owner fails `Managed`, even with `--force`.
+  - S8.6 `--capabilities` prints `targetScoped: true` and
+    `owners: ["The-Running-Dev", "AbsoluteZeroDev"]`.
+  - S8.7 Fixtures with `--owner AbsoluteZeroDev`:
+    - with `--publish`, the release environment and deployment-policy addresses under
+      `module.organization_repository["<name>"]` pass the guard, and the printed nuget
+      policy names `AbsoluteZeroDev`;
+    - with `--path`, `origin` is the output's `http_clone_url`, and Activate accepts only
+      that module's ruleset enforcement change.
+  - S8.8 Docs, all passing the documentation gate:
+    - the README's *Create a repository* and *Create a project* tables list `--owner`;
+    - the adoption page says created repositories get a record, with no U7 caveat;
+    - the recovery page describes a creation stopped before its record (U8): YAML and
+      state with `RecordMissing`, reconciled by hand.
+
+Out of scope:
+- AgentKit's `/setup-project`;
+- `release_reviewer`;
+- transfers.
+
+## S9 — Prove a created repository live
+Status: todo
+Delivers: The owner sees a real repository created under AbsoluteZeroDev pass the
+adoption check with no manual step, and then archived cleanly.
+
+Touches: `repositories/AbsoluteZeroDev/`, `config/adoptions.json` (live; no code)
+
+Depends on: S8
+
+Acceptance:
+  - S9.1 *(live, disposable)* `new-repository --owner AbsoluteZeroDev --name
+    SubZeroDev.CreateProbe` on the state host creates a public repository with an active
+    `Main`, and writes its YAML, progress `complete` and record. Its pull request carries
+    the YAML and `config/adoptions.json` together.
+  - S9.2 After that pull request merges, `npm run check:adoption` exits 0 with no
+    findings, and a plain `tofu plan` reports no changes.
+  - S9.3 The probe is archived through a pull request that removes its YAML and record.
+    The plan destroys only its repository and `Main`, and afterwards `check:adoption`
+    exits 0.
+
+Out of scope: creating anything under The-Running-Dev live, and a private probe.
