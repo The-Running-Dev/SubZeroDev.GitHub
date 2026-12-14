@@ -750,7 +750,11 @@ Out of scope:
 - transfers.
 
 ## S9 — Prove a created repository live
-Status: todo
+Status: done
+S9 passed live 2026-12-14 on the disposable `AbsoluteZeroDev/SubZeroDev.CreateProbe`:
+- S9.1: `new-repository --owner AbsoluteZeroDev --name SubZeroDev.CreateProbe` on the state host created the public repository (id 1496903529) with `Main` 29520694 `active`, wrote progress `complete` (state serial 70) and the full record; #108 carried the YAML and `config/adoptions.json` together.
+- S9.2: after #108 merged, `npm run check:adoption` exited 0 with no findings and a plain `tofu plan -detailed-exitcode` reported no changes, with no manual step.
+- S9.3: #109 removed the YAML and record; the saved archive plan destroyed only the probe's repository and `Main` (0 added, 0 changed, 2 destroyed), `archive_on_destroy` archived the repository on GitHub, and `check:adoption` then exited 0 with no findings and a plain plan showed no changes.
 Delivers: The owner sees a real repository created under AbsoluteZeroDev pass the
 adoption check with no manual step, and then archived cleanly.
 
