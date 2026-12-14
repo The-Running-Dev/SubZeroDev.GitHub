@@ -4,6 +4,24 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 
 Once the entries pass 64 KiB, `node tools/decisions.ts --rotate` moves the oldest word for word into `design/decisions/` and lists every entry in an `## Index` here; `--show "<words>"` prints an archived one.
 
+## 2026-12-15 — D26 adopt:record refuses a creation with no Main ruleset in the state
+
+Status: made while fixing issue #114, which the owner asked to have fixed. Changes D25's
+record of a null ruleset id.
+
+Context: an apply that creates the repository and fails on its `Main` ruleset leaves the
+repository in the state. `adopt:record` then refused only if the `repositories` output
+lacked the name, with a message that did not say why; with the name in the output and no
+ruleset id, it would have recorded a repository with no `Main`.
+
+Chosen: the state must hold `github_repository_ruleset.main` too, or the command refuses
+`NotCreated` and says the apply did not finish. `main_ruleset_id` comes from that resource.
+The repository module always creates the ruleset, so every finished creation has one.
+
+Rejected:
+- **Keeping `null` and letting `adopt:apply` create the ruleset:** the record would call an
+  unfinished creation adopted.
+
 ## 2026-12-15 — D25 A separate adopt:record command repairs a stopped creation
 
 Status: chosen by the owner when contract U8 was designed.

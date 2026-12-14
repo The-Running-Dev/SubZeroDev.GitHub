@@ -54,9 +54,11 @@ npm run adopt:record -- --owner <owner> --name <name>
 
 - `Managed`: the name is pre-existing, already has a record, or is defined under the other owner;
 - `Excluded`: the name is in `config/adoption-exclusions.json`;
-- `NotCreated`: there is no YAML under that owner, the progress is from an adoption, or the state does not hold the repository;
+- `NotCreated`: there is no YAML under that owner, the progress is from an adoption, or the state does not hold the repository or its `Main` ruleset;
 - `IdentityMismatch`: the state, the `repositories` output and GitHub do not agree on the owner, the name and the id;
 - `AdoptionPending`: an adoption is prepared but not applied.
+
+If the apply stopped before the `Main` ruleset, the state holds the repository without it. Save a plan with `tofu plan -out=<file>`, check that it only creates that ruleset, and apply the file; then run `adopt:record`. With `--path`, make that plan with `TF_VAR_bootstrap_repositories='["<name>"]'` set, so `Main` starts disabled and `main` can be pushed.
 
 Commit the YAML and `config/adoptions.json` in one pull request, then run `npm run check:adoption`: `RecordMissing` and `Undefined` are gone. With `--path`, if the run stopped before them, push `main` and activate the ruleset with a plain `tofu plan` and an apply of that saved plan.
 
