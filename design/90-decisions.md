@@ -4,6 +4,67 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 
 Once the entries pass 64 KiB, `node tools/decisions.ts --rotate` moves the oldest word for word into `design/decisions/` and lists every entry in an `## Index` here; `--show "<words>"` prints an archived one.
 
+## 2026-12-14 — D22 A created repository gets a full adoption record
+
+Status: chosen by the owner when contract U7 was designed.
+
+Context: after adoption began, a repository created by `new-repository` or `new-project`
+has a YAML and state but is neither `preexisting`, which never grows, nor adopted.
+`checkAdoption` reports it as `Undefined` and `RecordMissing`, and no recovery covers a
+lost `Main`.
+
+Chosen: `new-repository` writes, after its creation apply and in the same run, progress
+`complete` and then a full adoption record:
+- the GitHub id and the state's `Main` ruleset id;
+- `checks` from `--required-check`;
+- `previous_ruleset_ids: []`, `pins: {}`, `reductions: []`, `initialise_main: false`.
+
+The record goes into the same pull request as the YAML. Every existing check covers the
+repository as adopted, and `adopt:rebind` (D20) recovers its `Main`. Rebind takes a
+snapshot when the repository has none. "Adopted" now also means "created after adoption
+began", and a host without `.adoption/progress` drops such a repository from the plan,
+as it does an adopted one.
+
+Rejected:
+- **A third `created` list of `{owner, name, id}`:** it keeps "adopted" meaning one thing,
+  but adds a second identity path to `checkAdoption` and leaves no `adopt:rebind` for a
+  lost `Main`.
+- **Derive from state, so that a YAML in state and in no list counts as created:** no file
+  changes, but a hand-written YAML plus an apply would also come out clean, and no id is
+  recorded.
+- **Let `preexisting` grow:** breaks "never grows" and I8's fixed set, and carries no id.
+- **Write the record only at the end of the run:** a stopped push or activation would
+  leave the repository unlisted instead of reported.
+
+## 2026-12-14 — D21 Premises and owner option for created repositories
+
+Status: premises confirmed by the owner ("Agree with all") when contract U2 and U7 were
+designed.
+
+Context: `new-repository` and `new-project` create only under The-Running-Dev, and U7
+left created repositories unlisted.
+
+Chosen:
+- No data fix: no repository has been created that way since adoption began.
+- `preexisting` stays frozen at the four.
+- The check stays strict for anything the scripts did not create.
+- `--owner`, default The-Running-Dev, reaches every owner-dependent step:
+  - the YAML folder;
+  - the guarded module address;
+  - bootstrap enforcement;
+  - the push remote;
+  - the nuget policy owner.
+- A private repository under The-Running-Dev is refused before anything is written.
+- The new record is committed with the YAML. AgentKit's `/setup-project` needs a matching
+  change to stage `config/adoptions.json` and pass the owner.
+
+Rejected:
+- **A required `--owner`:** breaks `/setup-project` and every documented command.
+- **Create the private repository and let its ruleset fail:** leaves a repository with no
+  `Main` and a failed apply.
+- **Wait until an AbsoluteZeroDev repository is needed:** the owner-aware guard and record
+  are designed together, and the default keeps today's callers unchanged.
+
 ## 2026-12-14 — D20 Rebind removes a deleted `Main` ruleset from the state
 
 Status: decided during the S6.9 live run, under the owner's go-ahead to run S6.9.
@@ -471,8 +532,10 @@ classic protection through a plan (would need a delete exception in the plan gua
 ## Open
 - **Owner decisions from pass 2:** none open. D8, D9 and D10 are decided (D11, D12, D13).
 - **Premises and approach:** all confirmed (D3, D11–D15).
-- **Design and contract:** the design's open questions, and contract Unresolved U2, U4, U6
-  and U7. U4 is decided at S1.9.
+- **Design and contract:** contract Unresolved U6, and U8 (repair of a creation stopped
+  before its record). U2 and U7 are decided (D21, D22); U4 at S1.9.
+- **AgentKit:** `/setup-project` must stage `config/adoptions.json`, pass `--owner` and
+  read back under that owner (D21).
 - **Implementation-dependent:**
   - pass-2 F10's import-by-id after a ruleset is recreated (S1.32, disposable repository);
   - F3's residual race window, which is documented, not closed.
