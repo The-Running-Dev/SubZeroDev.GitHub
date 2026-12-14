@@ -23,6 +23,9 @@ confirmed (D15). This revision is design only:
 no transfer, GitHub configuration change, repository initialisation or apply against
 production state has run.
 
+**2026-12-14:** contract U2 and U7 are designed in Repositories created after adoption
+(D21, D22).
+
 ## Premises
 
 1. **"Pure standard" covers behaviour, not identity** *(confirmed by the pass-1 F8
@@ -681,6 +684,141 @@ window:
 | Branchless repository | initial `README.md` commit, then the normal path | wait for a first push; exclude | waiting blocks S3 on the owner; excluding changes the definition of done |
 | State operator | one declared state host, takeover by the operator (D10) | any host; a remote backend | any host splits the state through Dropbox; a remote backend reverses PR #73 |
 
+## Repositories created after adoption (D21, D22)
+
+Added 2026-12-14 for contract U2 and U7. Premises confirmed by the owner (D21), and the
+approach chosen (D22).
+
+**Premises (D21).**
+1. No repository has been created by `new-repository` or `new-project` since adoption
+   began, so nothing in `config/adoptions.json` moves.
+2. `preexisting` stays frozen at the four; I8 and "never grows" hold.
+3. A repository made by hand, or a YAML added without the scripts, is still `Undefined` or
+   `RecordMissing`. Only one the scripts created, with its recorded id, is clean.
+4. The owner choice reaches every owner-dependent step: the YAML folder, the guarded module
+   address, the bootstrap enforcement, the push remote and the nuget policy owner. Leaving
+   it out means The-Running-Dev, so `/setup-project` and `--capabilities` callers see no
+   change.
+5. A private repository under The-Running-Dev is refused before anything is created: the
+   Free plan answers 403 for its `Main` ruleset.
+6. The created repository's adoption record reaches `main` in the same pull request as its
+   YAML. AgentKit's `/setup-project` needs a matching change.
+
+**Approach (D22).** A repository the scripts create gets a full adoption record, written
+by `new-repository` in the same run, and a `complete` progress file. From then on it is an
+adopted repository in every respect: `checkAdoption` checks its id, binding, checks and
+protection like any other, and `adopt:rebind` then `adopt:apply` recover a lost `Main`
+(D20). The record says what was created, not what was found: no reductions, no pins, and
+`initialise_main` false. `checks` holds the YAML's required checks, so `ChecksDropped`
+guards them as it does for adopted repositories.
+
+**Data model.**
+- `RepositoryOptions` gains `owner: Owner`, defaulting to `defaultOwner` (The-Running-Dev).
+- The new record:
+  - `owner` and `name` as created;
+  - `id` from GitHub after the creation apply;
+  - `main_ruleset_id` from the state's `repositories` output;
+  - `previous_ruleset_ids: []`, `pins: {}`, `reductions: []`, `initialise_main: false`;
+  - `checks`: the `--required-check` values as `RequiredCheck`s.
+- Progress `.adoption/progress/<owner>/<name>.json` at `complete`, with the state serial
+  after the creation apply.
+- No snapshot is written. `checkAdoption` already compares against an empty baseline when
+  there is none. `adopt:rebind` takes one when none exists, so the `adopt:apply` that
+  follows it has a baseline to compare against.
+- `capabilities` gains `owners`, the owners `--owner` accepts, so a caller can tell an
+  owner-aware checkout from an older one.
+
+**Module boundaries.** No new module.
+- `new-repository` owns the record write. It already holds the run lock and imports
+  `assertNoAdoptionPending` from the adopt script; it now also imports `writeProgress`,
+  exported for it, and `readAdoptions` / `writeAdoptions` from `scripts/lib/owners.ts`.
+  `check-adoption` already imports from the adopt script the same way.
+- The plan guard takes the owner and builds addresses with `moduleAddress`, for the
+  repository, its ruleset and the release environment alike.
+- `new-project` passes `owner` through and checks the visibility early.
+- The root config, the repository module and `check-adoption` are unchanged.
+
+**Control flow** (`new-repository`; `new-project` scaffolds first, then runs steps 2–9
+under its own lock).
+1. Parse `--owner`; refuse `--visibility private` with The-Running-Dev (`PlanForbidden`).
+   `new-project` does this before it scaffolds anything.
+2. Take the run lock; refuse while any adoption is pending (`AdoptionPending`).
+3. Refuse a name that is known already, even with `--force`:
+   - `Managed` when it is `preexisting`, has an adoption record under any owner, or has a
+     YAML under the other owner;
+   - `Excluded` when it is in the exclusion list.
+
+   A YAML under the same owner still needs `--force`, as today.
+4. Write `repositories/<owner>/<name>.yaml`, plan, and check the saved plan with
+   `assertNonDestructivePlan` and the owner-aware `assertTargetScopedPlan`. Plan-only puts
+   the YAML back and stops here.
+5. Apply the creation plan (with `--path`, the ruleset is disabled).
+6. Read the repository from GitHub under `<owner>`; its `full_name` must be
+   `<owner>/<name>` (`IdentityMismatch`). Read its `Main` ruleset id from the state's
+   output, whose `owner` must be `<owner>`.
+7. Write progress `complete`, then append the record. The progress comes first: a progress
+   file with no record is harmless, while a record with no progress file stops plain plans
+   (`unrecorded`).
+8. With `--path`: push `main` to the output's `http_clone_url`, then plan, guard and apply
+   the activation.
+9. Print the nuget policy for `<owner>` when publishing, and say that the YAML and
+   `config/adoptions.json` go into one pull request.
+
+The record and progress come before the push. The repository is in state from step 5, so
+until step 7 a stop leaves it unlisted (`RecordMissing`, see Failure modes). After step 7
+every plain plan manages it, and a stopped activation shows up in `checkAdoption` instead
+of hiding.
+
+**Distribution.**
+- In this repository:
+  - the README's *Create a repository* and *Create a project* tables gain `--owner`;
+  - the adoption page drops its U7 caveat;
+  - the recovery page gains the stopped-creation case.
+- In AgentKit, outside this repository, `/setup-project`:
+  - maps an owner to `--owner`, after checking that `--capabilities` lists it;
+  - stages `config/adoptions.json` with the YAML;
+  - reads the repository and its rulesets back under that owner.
+
+**Failure modes.**
+
+| Boundary | What fails | Detected by | System does | Left behind |
+|---|---|---|---|---|
+| Options | private under The-Running-Dev | step 1 | `PlanForbidden` before the lock and before any scaffold | nothing |
+| Name | pre-existing, recorded, defined under the other owner, or excluded | step 3 | `Managed` or `Excluded` | nothing |
+| Creation apply | partial or failed | tofu exit code | stop with the existing stage message; no record | YAML; whatever the apply made |
+| Identity | GitHub or the output names another owner or repository | step 6 | `IdentityMismatch`; no record | YAML and state: `RecordMissing` until reconciled by hand (U8) |
+| Record write | the run stops between step 5 and step 7 | `checkAdoption` | `RecordMissing`, and `Undefined` for the live repository | YAML and state; reconciled by hand (U8) |
+| Push or activation | `main` not pushed, or the ruleset left disabled | existing stage message; `checkAdoption` | the record stays; `PlanNotEmpty` and `VerifyMismatch` until finished | record, YAML, state; a disabled `Main` |
+| Pull request | the YAML and record never reach `main` | the checkout stays modified | `adopt:apply` refuses (`NotOnMain`); `/setup-project` opens the pull request | modified YAML and record on the state host |
+| Rebind | a created repository has no snapshot | rebind | takes one from GitHub before it writes progress `applying` | a snapshot |
+
+**Concurrency and ordering.**
+- Writing the record adds no new writer. `new-repository` and `new-project` already hold
+  the run lock and refuse while an adoption is pending, so no `adopt:prepare`,
+  `adopt:apply` or `adopt:rebind` runs alongside the record write.
+- Until its pull request merges, the record exists only in the state host's working copy:
+  - `adopt:apply` refuses that checkout (`NotOnMain`);
+  - a second `new-repository` may append a second record, and both go into that pull
+    request.
+- On any host other than the state host, the record has no progress file, so the
+  repository drops out of the plan there, exactly as adopted repositories do (I15).
+
+**Alternatives considered.**
+
+| Decision | Chosen | Rejected | Why rejected |
+|---|---|---|---|
+| How a created repository is listed | a full adoption record plus progress `complete` (D22) | a third `created: [{owner, name, id}]` list | a second identity path in `checkAdoption`, and no `adopt:rebind` for a lost `Main` |
+| | | grow `preexisting` | breaks "never grows" and I8's fixed set; carries no id |
+| | | derive from state: a YAML in state and in no list counts as created | a hand-written YAML plus an apply would also come out clean (premise 3); no id is recorded |
+| When the record is written | after the creation apply, before the push | after the whole run | a stopped activation would leave the repository unlisted instead of reported |
+| | | before the apply | the id is unknown, and a record without progress hides the repository from the creation plan |
+| Owner default | The-Running-Dev | required `--owner` | breaks `/setup-project` and every documented command |
+| Private under The-Running-Dev | refused up front | created, with the ruleset failing | leaves a repository with no `Main` and a failed apply |
+| Snapshot for a created repository | taken by `adopt:rebind` when missing | written by `new-repository` | a run that stops before its end leaves none anyway, and one taken at creation goes stale long before a rebind needs it |
+
+**Open questions.** None for the owner. U8 in the contract names the remaining gap: a
+command to reconcile a creation stopped between steps 5 and 7.
+
 ## Open questions
 
 1. *Settled (pass-1 F8 ruling):* description, homepage and topics are copied, for private
@@ -689,8 +827,8 @@ window:
    producers, advisory only.
 3. *Settled (pass-1 F14 ruling):* SubZeroDev.Presentation gets an initial `README.md`
    commit on `main`, then is adopted like the others.
-4. Should `new-repository` and `new-project` gain an owner choice now, or stay on
-   The-Running-Dev until a new AbsoluteZeroDev repository is needed?
+4. *Settled (D21, D22):* `new-repository` and `new-project` take `--owner`, defaulting to
+   The-Running-Dev; see Repositories created after adoption.
 5. *Settled (pass-1 F16 ruling):* snapshots live in the git-ignored `.adoption/` folder of
    this checkout, backed up with the state.
 6. *Settled (D11):* effective protection is kept, and the standard is a floor. The residual

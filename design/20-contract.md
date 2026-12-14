@@ -88,7 +88,9 @@ From `design/10-design.md`, which was revised after two red-team passes:
   - **Pre-existing repositories:** each has its YAML and state.
   - **Adoption records:** each has its YAML, its state, the GitHub id it records, and
     progress `complete`.
-  - **No orphan YAML:** no YAML outside the pre-existing set lacks an adoption record.
+  - **No orphan YAML:** no YAML outside the pre-existing set lacks an adoption record. A
+    repository created by `new-repository` or `new-project` has one, written by that run
+    (D22).
   - **Classic protection:** no adopted repository's `main` has it.
   - **Verification:** each repository passes `verifyMainRules`.
   - **I2** holds.
@@ -278,6 +280,24 @@ export interface ApplyReport {
 }
 export function applyAdoptions(ctx: Context): ApplyReport[];
 export function rebindAdoption(owner: Owner, name: string, ctx: Context): { old: number; current: number | null };
+//   takes a snapshot first when the repository has none (a created repository, D22)
+export function writeProgress(ctx: Context, owner: Owner, name: string, phase: Phase): void;   // exported for new-repository
+
+// scripts/new-repository.ts (D21, D22)
+export interface RepositoryOptions {
+  owner?: Owner;   // default The-Running-Dev
+  name: string; description: string; visibility?: 'public' | 'private'; topics?: string[];
+  requiredChecks?: string[]; path?: string; planOnly?: boolean; force?: boolean; publish?: boolean;
+}
+export function createRepository(options: RepositoryOptions, ctx: Context, machine?: Machine): void;
+export function createRepositoryLocked(options: RepositoryOptions, ctx: Context): void;   // new-project, under its lock
+//   after a successful creation apply: progress `complete`, then the adoption record
+//   (owner, name, GitHub id, the state's Main ruleset id, checks from --required-check,
+//   previous_ruleset_ids [], pins {}, reductions [], initialise_main false)
+
+// scripts/lib/plan-guard.ts — changed (D21)
+export function assertTargetScopedPlan(plan: Plan, phase: 'Create' | 'Activate', owner: Owner, name: string,
+  withPath: boolean, publish?: boolean): void;   // addresses from moduleAddress(owner, name)
 
 // scripts/transfer-repository.ts
 export type TransferRiskCategory = 'outside_collaborators' | 'non_member_assignees' | 'packages' | 'oidc_workflows';
@@ -340,11 +360,19 @@ npm run check:adoption
 - **`adopt:apply`:** takes no names; it selects every incomplete record.
 - **`adopt:takeover` and `transfer`:** they require an interactive terminal.
 - **`new-repository` and `new-project`:**
-  - they keep their arguments;
-  - their YAML path becomes `repositories/The-Running-Dev/<name>.yaml` (Unresolved U2 for
-    an owner option);
-  - they always run the target-scoped guard;
-  - they refuse with `AdoptionPending` while any record is not complete.
+  - they keep their arguments and gain `--owner The-Running-Dev|AbsoluteZeroDev`, default
+    The-Running-Dev (D21);
+  - their YAML path is `repositories/<owner>/<name>.yaml`;
+  - they always run the target-scoped guard, for `<owner>`'s module;
+  - they refuse with `AdoptionPending` while any record is not complete;
+  - they refuse `--visibility private` with The-Running-Dev (`PlanForbidden`), before
+    anything is written;
+  - they refuse a name that is pre-existing, has an adoption record, or has a YAML under
+    the other owner (`Managed`), or is excluded (`Excluded`), even with `--force`; a YAML
+    under the same owner still needs `--force`, as today;
+  - after the creation apply they write progress `complete` and an adoption record
+    (D22); `config/adoptions.json` goes into the same pull request as the YAML;
+  - `--capabilities` prints `{ targetScoped: true, owners: Owner[] }`.
 
 ## Persisted schemas
 
@@ -372,6 +400,9 @@ npm run check:adoption
     `previous_ruleset_ids`.
   - An entry is removed only together with its YAML (archive).
   - `preexisting` never grows.
+  - `new-repository` appends an entry for each repository it creates, with
+    `previous_ruleset_ids: []`, `pins: {}`, `reductions: []` and `initialise_main: false`
+    (D22). Its progress file is written first, at `complete`.
 - **`config/adoption-exclusions.json`** — committed.
   `{ "repositories": [{ "owner", "name", "id", "baseline": Baseline }] }`, where `Baseline`
   holds four parts:
@@ -431,10 +462,10 @@ One error class, `AdoptionError`, with a `code`; no bare `Error` from new code.
 | `RunLocked` | `acquireRunLock`, takeover | a live run holds the lock, or a run on another host does; another run is replacing a dead lock; the lock is unreadable | yes (same host) | wait, re-run; another host: takeover |
 | `Excluded` | `assertNotExcluded` | name in exclusion list | no | stop, report |
 | `NotFound` | `github.ts` | 404 on a repository or ruleset | no | stop; for prepare under AbsoluteZeroDev, run the transfer first |
-| `PlanForbidden` | `github.ts` | 403 "Upgrade to GitHub Pro" | no | stop, report "transfer first"; a baseline records it as `unavailable` |
+| `PlanForbidden` | `github.ts`, `new-repository` | 403 "Upgrade to GitHub Pro"; or `--visibility private` with The-Running-Dev | no | stop, report "transfer first"; a baseline records it as `unavailable`; `new-repository` writes nothing |
 | `RateLimited` | `github.ts` | 403/429 with rate-limit headers | yes, after reset | stop the run; re-run resumes |
 | `ApiFailed` | `github.ts` | any other non-2xx, including a 404 on protection that is not "Branch not protected" | yes | stop the run; re-run resumes |
-| `Managed` | prepare, transfer | repository in state, or pre-existing | no | stop; prepare reports `AlreadyAdopted` instead when its record is complete |
+| `Managed` | prepare, transfer, `new-repository` | repository in state, or pre-existing; for `new-repository`, also an adoption record or a YAML under the other owner | no | stop; prepare reports `AlreadyAdopted` instead when its record is complete |
 | `DefaultBranchNotMain` | prepare, verify | default branch name is not `main` | no | stop, report |
 | `ChecksConflict` | `unionChecks` | one context pinned two ways and not resolved by `--pin` | no | stop; owner re-runs prepare with `--pin` |
 | `ReductionNotApproved` | prepare, `assertAdoptionPlan` | a weakening not listed in `--reduce` / the record | no | stop; owner lists it or changes the YAML |
@@ -442,7 +473,7 @@ One error class, `AdoptionError`, with a `code`; no bare `Error` from new code.
 | `TooManyPending` | prepare | more than 10 records would be incomplete | no | stop; apply the pending ones first |
 | `AdoptionPending` | `new-repository`, `new-project`, plain plan | an adoption record is not complete, or a progress file is `applying` | no | run `adopt:apply` first |
 | `NotOnMain` | apply | `HEAD` ≠ `origin/main` or tracked files modified | no | stop |
-| `IdentityMismatch` | prepare, apply, transfer, check | repository id ≠ recorded id, or `full_name` ≠ the expected owner/name | no | stop, report both |
+| `IdentityMismatch` | prepare, apply, transfer, check, `new-repository` | repository id ≠ recorded id, or `full_name` ≠ the expected owner/name | no | stop, report both |
 | `BaselineChanged` | apply, `initialiseMain` | live protection or branch facts differ from the snapshot or from the pre-plan read | no | skip the repository, keep classic; `adopt:prepare --refresh` and a new pull request |
 | `InitFailed` | apply | initial commit rejected for another reason | yes | stop before planning; re-run |
 | `PlanRefused` | `assertAdoptionPlan`, check | plan breaks I5; for check, `tofu plan`, `show` or `output` fails other than on a canary | no | stop before apply, print the offending addresses; check prints OpenTofu's message |
@@ -465,8 +496,8 @@ One error class, `AdoptionError`, with a `code`; no bare `Error` from new code.
 
 - **U1** — *Settled (pass-1 F12 ruling):* every check is kept; `observeChecks` reports
   producers.
-- **U2** — An owner option for `new-repository` / `new-project` (design Open question 4):
-  no signature until decided.
+- **U2** — *Settled (D21):* `new-repository` and `new-project` take `--owner`, default
+  The-Running-Dev; private under The-Running-Dev is refused.
 - **U3** — *Settled (pass-1 F16 ruling):* snapshots live under `.adoption/` in the checkout.
 - **U4** — *Settled (D18):* `assertAdoptionPlan` refuses a `Main` ruleset whose rules,
   bypass actors, enforcement or conditions are unknown until apply, and allows other
@@ -477,7 +508,9 @@ One error class, `AdoptionError`, with a `code`; no bare `Error` from new code.
   the provider imports a rebound id cleanly is proven in a disposable repository in S6.9.
 - **U6** — Whether GitHub still returns check runs on the head and recorded merge commits
   of merged pull requests whose head branch was deleted. Advisory only; S1.29 records it.
-- **U7** — How a repository created by `new-repository` / `new-project` after adoption is
-  listed. It has a YAML and state but is neither `preexisting` (which never grows) nor
-  adopted, so `checkAdoption` reports it as `Undefined` and `RecordMissing`. Found in S6;
-  no repository has been created that way since adoption began.
+- **U7** — *Settled (D22):* a repository created by `new-repository` / `new-project` gets
+  a full adoption record and progress `complete` in the same run, so `checkAdoption`
+  checks it as adopted.
+- **U8** — A creation that stops after its apply but before its record is written leaves
+  YAML and state without a record (`RecordMissing`). It is reconciled by hand today; a
+  repair command is not designed.
