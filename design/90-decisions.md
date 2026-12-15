@@ -623,8 +623,6 @@ classic protection through a plan (would need a delete exception in the plan gua
 - **Premises and approach:** all confirmed (D3, D11–D15).
 - **Design and contract:** contract Unresolved U6. U2 and U7 are decided (D21, D22), U8
   (D24, D25); U4 at S1.9.
-- **AgentKit:** `/setup-project` must stage `config/adoptions.json`, pass `--owner` and
-  read back under that owner (D21).
 - **Implementation-dependent:**
   - pass-2 F10's import-by-id after a ruleset is recreated (S1.32, disposable repository);
   - F3's residual race window, which is documented, not closed.
