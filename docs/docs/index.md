@@ -19,6 +19,7 @@ Each part has its own page on the [documentation site](/):
 - [Generated projects](/generated-projects): the files a new project starts with.
 - [Adoption and transfer](/adoption-and-transfer) and [recovery](/recovery): bringing existing repositories of both owners under management, moving private ones to AbsoluteZeroDev, checking that adoption is complete, and what to do when the state host is lost.
 - [Testing and CI](/testing-and-ci) and [script internals](/script-internals): for changing this repository.
+- [Actions artifact policy](/artifact-policy): centrally governed retention and reviewed repository plans.
 
 ## What every repository gets
 
