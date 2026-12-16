@@ -44,6 +44,51 @@ required failure behavior are fixed by class.
 GitHub Releases and registries have their own lifecycle. Workflow migration
 and the blocking gate follow after the shared templates are available.
 
+## Review the canonical templates bootstrap
+
+The canonical deployment still requires the mandatory gate from S3. Before
+approving creation, establish the trusted check context and integration and
+review how the policy binding and that check will be in place at first
+activation. The activation command only flips enforcement. It cannot add
+the check or publish the policy variable.
+
+On the existing state host, back up the encrypted state and confirm a clean
+governance checkout at the current default branch. Prepare an isolated seed
+checkout with the approved commit at local `main` and remove its `origin`.
+Review the workflows that run on the initial push. Record the target, seed,
+provider canaries and recovery plan with the creation approval.
+
+```powershell
+node scripts/new-repository.ts --name SubZeroDev.GitHub.ActionTemplates --owner The-Running-Dev --visibility public --description 'Shared GitHub Actions and reusable workflows' --required-check $trustedContextAndIntegration --path $seedCheckout --seed-head $seedSha --save-plan
+```
+
+The preview prints the plan and an approval SHA-256. It leaves the candidate
+definition out of the working tree and keeps the encrypted plan and review
+document together under `.adoption/repository-plans/<sha256>/`. After the
+operator approves the printed digest, repeat the command with
+`--apply-plan $approvedCreationSha` in place of `--save-plan`. The command
+checks the current state and vacancy, compares a fresh read-only plan with the
+review and applies the retained plan bytes. It records the repository and
+ruleset IDs, pushes the approved commit to the empty `main` ref and reads
+back the result. It leaves the Main ruleset disabled.
+
+Commit the definition and adoption record together through the guarded PR
+process. Verify that the disabled ruleset contains the S3-approved check, the
+trusted checker runs successfully, and the canonical repository has the
+approved policy binding and live policy value. Use the approved canonical
+`main` commit to review activation on the clean state-host checkout.
+
+```powershell
+node scripts/new-repository.ts --name SubZeroDev.GitHub.ActionTemplates --owner The-Running-Dev --activate-main --seed-head $canonicalMainSha --save-plan
+```
+
+The activation plan must change only the recorded Main ruleset's enforcement
+from disabled to active. Repeat with `--apply-plan $approvedActivationSha`
+after separate approval. Keep other administrative applies paused until the
+bootstrap is complete. If an apply or seed push is interrupted, read back
+state, repository identity, the ruleset and `main` before selecting a
+recovery step. Keep the legacy repository, refs and consumer pins in place.
+
 ## Inspect and plan
 
 Run on the state host with the existing encrypted state, its passphrase, and

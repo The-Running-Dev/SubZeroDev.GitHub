@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
-import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, posix, resolve } from 'node:path';
+import { join, resolve } from 'node:path';
 import { assertOnMain, readProgress, tofuRunner } from './adopt-repository.ts';
 import type { Tofu } from './adopt-repository.ts';
 import { canonicalJson, parsePolicyJson, policyDigest, policyPayload, policyVariable, readPolicy } from './lib/artifact-policy.ts';
@@ -17,6 +17,7 @@ import type { Plan, StateModule } from './lib/plan-guard.ts';
 import { acquireRunLock, defaultMachine } from './lib/run-lock.ts';
 import type { Machine } from './lib/run-lock.ts';
 import { isMain, main, writeJson } from './lib/runtime.ts';
+import { assertTrackedTofuFiles } from './lib/tofu-config.ts';
 
 const digest = (data: string | Buffer) => createHash('sha256').update(data).digest('hex');
 
@@ -51,21 +52,6 @@ function checkedTofu(tofu: Tofu, args: string[]): string {
   // stdout from show may contain the state or plan. Avoid printing it even on failure.
   if (result.code !== 0) fail('PlanRefused', `tofu ${args[0]} failed with exit ${result.code}: ${result.stderr.trim()}`);
   return result.stdout;
-}
-
-function assertTrackedTofuFiles(ctx: Context): void {
-  const result = ctx.run('git', ['-C', ctx.root, 'ls-files', '-z', '--', '*.tf', '*.tf.json', '*.tofu', '*.tofu.json'], { env: ctx.env });
-  if (result.code !== 0) fail('NotOnMain', 'could not verify tracked OpenTofu configuration.');
-  const tracked = new Set(result.stdout.split('\0'));
-  for (const dir of ['', 'modules/repository']) {
-    const config = join(realpathSync(ctx.root), dir);
-    if (!lstatSync(config).isDirectory() || realpathSync(config) !== config) fail('NotOnMain', `${config} must be a real directory.`);
-    for (const entry of readdirSync(config, { withFileTypes: true })) {
-      if (!/\.(tf|tofu)(\.json)?$/i.test(entry.name)) continue;
-      const path = posix.join(dir, entry.name);
-      if (!entry.isFile() || !tracked.has(path)) fail('NotOnMain', `untracked or redirected OpenTofu configuration: ${path}.`);
-    }
-  }
 }
 
 function managedRepository(ctx: Context, state: StateModule | undefined, fullName: string): RepositoryState {

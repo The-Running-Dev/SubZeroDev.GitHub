@@ -112,6 +112,14 @@ export function readRepository(ctx: Context, owner: Owner, name: string): Reposi
 
 export type BranchFacts = { kind: 'HasMain' } | { kind: 'Branchless' } | { kind: 'MainMissing'; branches: string[] };
 
+export function readMainHead(ctx: Context, owner: Owner, name: string): string {
+  const body = call(ctx, `repos/${owner}/${name}/git/ref/heads/main`).body;
+  if (body.ref !== 'refs/heads/main' || body.object?.type !== 'commit' || !/^[a-f0-9]{40}$/.test(body.object?.sha)) {
+    fail('ApiFailed', `${owner}/${name}: GitHub did not return the exact main commit.`);
+  }
+  return body.object.sha;
+}
+
 // I13: a repository counts as branchless only when GitHub says the git repository is empty.
 export function readBranchFacts(ctx: Context, owner: Owner, name: string): BranchFacts {
   const ref = call(ctx, `repos/${owner}/${name}/git/ref/heads/main`, { allow: [404, 409] });
@@ -325,6 +333,29 @@ export function proveVacant(ctx: Context, organization: Owner, name: string): Va
     return { kind: 'Unproven', reason: `the listing of ${organization} has ${repositories.length} repositories but its counts say ${owned} private + ${open} public.` };
   }
   return { kind: 'Vacant', listed: repositories.length, owned_private: owned, public: open };
+}
+
+export function assertBootstrapVacant(ctx: Context, owner: Owner, name: string): void {
+  const target = `${owner}/${name}`;
+  if (owner === 'AbsoluteZeroDev') {
+    const result = proveVacant(ctx, owner, name);
+    if (result.kind === 'Unproven') fail('IdentityMismatch', result.reason);
+    if (result.kind === 'Taken') fail('Managed', `${target} already exists (id ${result.id}).`);
+    return;
+  }
+  const direct = call(ctx, `repos/${target}`, { allow: [404] });
+  if (direct.status !== 404) fail('Managed', `${target} already exists or redirects to another repository.`);
+  const { login, owned_private_repos: owned, public_repos: open } = call(ctx, 'user').body;
+  if (login !== owner || !Number.isSafeInteger(owned) || !Number.isSafeInteger(open)) {
+    fail('NoAdmin', `${owner} did not expose a complete repository inventory to this token.`);
+  }
+  const repositories = list(ctx, 'user/repos?affiliation=owner', undefined, 100, 'the bootstrap vacancy check');
+  if (repositories.some((item) => String(item.name).toLowerCase() === name.toLowerCase())) {
+    fail('Managed', `${target} appears in the authenticated repository inventory.`);
+  }
+  if (repositories.length !== owned + open) {
+    fail('NoAdmin', `${owner}'s authenticated repository listing does not match its public and private counts.`);
+  }
 }
 
 export type TransferRequestResult = 'Requested' | 'AlreadyRequested';
