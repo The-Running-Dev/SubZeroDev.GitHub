@@ -892,3 +892,23 @@ Acceptance:
     exits 0 and a plain plan reports no changes.
 
 Out of scope: a real interrupted run, anything under The-Running-Dev, and a private probe.
+
+## S12 - Define and distribute the Actions artifact policy
+
+Status: done
+
+Depends on: S11
+
+Acceptance:
+- Schema 1 defines every class and rejects malformed defaults, bindings and
+  local overrides. Sparse overrides only change retention within approved
+  limits.
+- Mock plans bind the reserved variable to the repository identity under
+  both providers. Pending adoptions and unrelated resource changes are
+  refused.
+- The policy command plans exact changes, refuses collisions and drift, and
+  verifies writes in fake API tests. Legacy templates are included in the
+  designated adoption inventory.
+- Existing guarded creation, adoption and transfer remain in effect. Live
+  apply, the template implementation and mandatory check activation follow
+  under their respective prerequisites.

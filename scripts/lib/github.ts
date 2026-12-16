@@ -4,7 +4,7 @@
 
 import type { Context } from './context.ts';
 import { AdoptionError, fail } from './errors.ts';
-import { pause } from './owners.ts';
+import { legacyTemplates, pause } from './owners.ts';
 import type { Owner } from './owners.ts';
 
 const providerVariables = ['GITHUB_OWNER', 'GITHUB_ORGANIZATION', 'GITHUB_BASE_URL', 'GH_HOST', 'GH_ENTERPRISE_TOKEN', 'GITHUB_ENTERPRISE_TOKEN'];
@@ -286,7 +286,8 @@ function pages(ctx: Context, path: string, key?: string, perPage = 100): Array<{
   for (let page = 1; ; page++) {
     const response = call(ctx, `${path}${path.includes('?') ? '&' : '?'}per_page=${perPage}&page=${page}`, { allow: [403, 404] });
     if (response.status >= 300) return [...result, { status: response.status, items: [] }];
-    const items = (key ? response.body?.[key] : response.body) as any[];
+    const items = key ? response.body?.[key] : response.body;
+    if (!Array.isArray(items)) fail('ApiFailed', `GET ${path}: page ${page} did not contain a list.`);
     result.push({ status: response.status, items });
     if (items.length < perPage) return result;
   }
@@ -454,9 +455,51 @@ export interface ListedRepository { id: number; name: string; private: boolean }
 export function listOwnerRepositories(ctx: Context, owner: Owner): ListedRepository[] {
   const path = owner === 'The-Running-Dev' ? 'user/repos?affiliation=owner' : `orgs/${owner}/repos?type=all`;
   return list(ctx, path, undefined, 100, `the ${owner} inventory`)
-    .filter((repository) => repository.full_name === `${owner}/${repository.name}` && repository.archived !== true && String(repository.name).startsWith('SubZeroDev.'))
+    .filter((repository) => repository.full_name === `${owner}/${repository.name}` && repository.archived !== true
+      && (String(repository.name).startsWith('SubZeroDev.') || (owner === legacyTemplates.owner && repository.name === legacyTemplates.name)))
     .map((repository) => ({ id: repository.id, name: repository.name, private: repository.private === true }))
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+export function readActionsVariable(ctx: Context, repository: RepositoryState, name: string): string | null {
+  const path = `repos/${repository.full_name}/actions/variables`;
+  const seen = new Map<string, string>();
+  let total: number | undefined;
+  for (let page = 1; total === undefined || seen.size < total; page++) {
+    const { status, body } = call(ctx, `${path}?per_page=100&page=${page}`);
+    const count: unknown = body?.total_count;
+    const items: unknown = body?.variables;
+    if (status !== 200 || typeof count !== 'number' || !Number.isSafeInteger(count) || count < 0
+        || (total !== undefined && count !== total) || !Array.isArray(items) || items.length !== Math.min(100, count - seen.size)) {
+      fail('ApiFailed', `GET ${path}: incomplete or invalid variable inventory on page ${page}.`);
+    }
+    total = count;
+    for (const item of items) {
+      if (typeof item?.name !== 'string' || typeof item.value !== 'string' || seen.has(item.name.toUpperCase())) {
+        fail('ApiFailed', `GET ${path}: invalid or duplicate variable on page ${page}.`);
+      }
+      seen.set(item.name.toUpperCase(), item.value);
+    }
+  }
+  return seen.get(name) ?? null;
+}
+
+type Retention = { days: number; maximum_allowed_days: number };
+
+export function readActionsRetention(ctx: Context, scope: string): Retention {
+  const path = `${scope}/actions/permissions/artifact-and-log-retention`;
+  const { status, body } = call(ctx, path);
+  const valid = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 1 && value <= 400;
+  if (status !== 200 || !valid(body?.days) || !valid(body?.maximum_allowed_days) || body.days > body.maximum_allowed_days) {
+    fail('ApiFailed', `GET ${path}: invalid artifact and log retention response.`);
+  }
+  return { days: body.days as number, maximum_allowed_days: body.maximum_allowed_days as number };
+}
+
+export function writeRepositoryRetention(ctx: Context, repository: RepositoryState, days: number): void {
+  const path = `repos/${repository.full_name}/actions/permissions/artifact-and-log-retention`;
+  const response = call(ctx, path, { method: 'PUT', input: { days } });
+  if (response.status !== 204) fail('ApplyFailed', `PUT ${path}: expected 204, got ${response.status}; inspect live retention before retrying.`);
 }
 
 export interface Baseline {

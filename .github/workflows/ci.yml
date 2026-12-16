@@ -42,6 +42,7 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
+      - run: npm run artifact-policy -- lint
 
       # One cell measures coverage; the floors in package.json sit just under the current figures,
       # so new code that lands untested fails here. The token only lifts the rate limit on the

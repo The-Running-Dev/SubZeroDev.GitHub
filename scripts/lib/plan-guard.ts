@@ -2,6 +2,7 @@
 // adopt-repository.ts applies it, and the check that an adopted Main ruleset holds.
 
 import type { Context } from './context.ts';
+import { canonicalJson, policyVariable } from './artifact-policy.ts';
 import { fail } from './errors.ts';
 import { readBranchFacts, readRepository, readRuleset, readRulesForBranch, requiredCheck } from './github.ts';
 import type { BranchFacts, BranchRule, RequiredCheck, Ruleset } from './github.ts';
@@ -27,6 +28,60 @@ export interface ResourceChange {
 
 export interface Plan {
   resource_changes?: ResourceChange[];
+  resource_drift?: ResourceChange[];
+  output_changes?: Record<string, { actions: string[] }>;
+}
+
+export interface StateModule {
+  resources?: Array<{ address: string; values?: Record<string, unknown> }>;
+  child_modules?: StateModule[];
+}
+
+export function stateValues(module: StateModule | undefined, address: string): Record<string, unknown> | undefined {
+  if (!module) return undefined;
+  const found = module.resources?.find((resource) => resource.address === address);
+  if (found) return found.values;
+  for (const child of module.child_modules ?? []) {
+    const values = stateValues(child, address);
+    if (values !== undefined) return values;
+  }
+  return undefined;
+}
+
+export function policyVariableAddress(owner: Owner, name: string): string {
+  return `${moduleAddress(owner, name)}.github_actions_variable.artifact_policy[0]`;
+}
+
+export function assertArtifactVariablePlan(plan: Plan, owner: Owner, name: string, value: string,
+  previous: string | null, operation: 'create' | 'update' | 'import', repositoryId: number): void {
+  const target = policyVariableAddress(owner, name);
+  const noop = (actions: string[]) => actions.length === 1 && actions[0] === 'no-op';
+  const changes = (plan.resource_changes ?? []).filter(({ change, previous_address }) =>
+    !noop(change.actions) || change.importing !== undefined || previous_address !== undefined);
+  if ((plan.resource_drift ?? []).some(({ mode, change }) => mode !== 'data' && !noop(change.actions))) {
+    fail('PlanRefused', 'the saved plan includes resource drift; review and reconcile it separately.');
+  }
+  if (changes.length !== 1 || Object.values(plan.output_changes ?? {}).some(({ actions }) => !noop(actions))) {
+    fail('PlanRefused', 'the saved plan must change exactly one reserved Actions variable and no outputs.');
+  }
+  const [resource] = changes;
+  const { change } = resource;
+  const after = change.after;
+  const before = change.before;
+  const input = (state: typeof after, expected: string | null) =>
+    state?.repository === name && state.variable_name === policyVariable && state.value === expected;
+  const expectedImport = `${name}:${policyVariable}`;
+  const importId = (change.importing as { id?: string } | undefined)?.id;
+  const unknown = change.after_unknown as Record<string, unknown> | undefined;
+  if (resource.address !== target || resource.mode !== 'managed' || resource.previous_address !== undefined
+      || change.actions.length !== 1 || change.actions[0] !== (operation === 'import' ? 'no-op' : operation)
+      || (operation === 'import' ? importId !== expectedImport : change.importing !== undefined)
+      || !input(after, value) || ['repository', 'variable_name', 'value'].some((key) => hasUnknown(unknown?.[key]))
+      || (operation === 'create' ? before != null : !input(before, previous) || before?.repository_id !== repositoryId)
+      || (operation !== 'create' && after?.repository_id !== repositoryId)
+      || (operation === 'update' && canonicalJson({ ...before, value, updated_at: null }) !== canonicalJson({ ...after, updated_at: null }))) {
+    fail('PlanRefused', `${target} does not match the reviewed ${operation} and policy payload.`);
+  }
 }
 
 export type Phase = 'Create' | 'Activate';

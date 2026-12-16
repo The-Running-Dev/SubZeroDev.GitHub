@@ -535,3 +535,19 @@ One error class, `AdoptionError`, with a `code`; no bare `Error` from new code.
 - **U8** — *Settled (D24, D25):* a creation that stops after its apply but before its
   record is written is reconciled by `adopt:record`, which proves the repository's identity
   from the state and GitHub and writes the record `new-repository` would have written.
+## Actions artifact policy
+
+- Both owner aliases publish only a committed, validated schema-1 payload
+  under the approved full repository name and numeric ID. A pending
+  adoption cannot receive the variable.
+- Class modes, allowed windows and the complete list of classes are defined
+  centrally. Repository overrides can only set class retention within those
+  windows. Unknown, duplicate or invalid input is refused.
+- The policy command may apply only an explicitly reviewed single-variable
+  OpenTofu plan or a single repository retention change. Both require state
+  identity, live identity and read-back. A variable collision preserves the
+  current value. Existing plan guards still govern adoption and creation.
+- Enforcement starts with a mandatory check at activation. Legacy and
+  canonical templates coexist at separate repository names throughout
+  migration. The governance change neither moves artifacts nor changes
+  release, billing, or runner configuration.

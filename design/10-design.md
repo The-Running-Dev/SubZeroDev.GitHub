@@ -971,3 +971,10 @@ adoption record was not written" names the command, with its owner and name fill
 7. *Settled (D12):* a merge to `main` approves an adoption; a transfer also needs the
    operator at a terminal, typing the source id.
 8. *Settled (D13):* one declared state host, with takeover by the operator at a terminal.
+## Actions artifact policy
+
+The governance repository owns one versioned policy for both owners, with
+identity-bound distribution and permitted overrides. The shared templates own
+resolution, artifact uploads and disposable handoff cleanup. Additional
+repositories and local overrides use the same schema. See the
+[artifact policy contract](20-contract.md#actions-artifact-policy).

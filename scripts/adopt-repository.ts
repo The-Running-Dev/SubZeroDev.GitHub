@@ -28,7 +28,7 @@ import {
 } from './lib/github.ts';
 import type { BranchFacts, BranchRule, ClassicProtection, InitResult, Observation, RemoveResult, RepositoryState, RequiredCheck, Ruleset } from './lib/github.ts';
 import {
-  assertNotExcluded, definitionPath, jsonText, moduleAddress, owners, readAdoptions, readExclusions, writeAdoptions, writeFileAtomic,
+  assertNotExcluded, definitionPath, jsonText, legacyTemplates, moduleAddress, owners, readAdoptions, readExclusions, writeAdoptions, writeFileAtomic,
 } from './lib/owners.ts';
 import type { AdoptionRecord, Exclusion, Owner } from './lib/owners.ts';
 import { parseOptions, requiredOption } from './lib/options.ts';
@@ -341,6 +341,9 @@ function prepareOne(ctx: Context, options: PrepareOptions, name: string, session
 
   const snapshot = takeSnapshot(ctx, owner, name);
   const { repository } = snapshot;
+  if (owner === legacyTemplates.owner && name.toLowerCase() === legacyTemplates.name.toLowerCase() && repository.id !== legacyTemplates.id) {
+    fail('IdentityMismatch', `${repository.full_name} has id ${repository.id}; the legacy template repository has id ${legacyTemplates.id}.`);
+  }
   assertNotExcludedById(session.exclusions, repository);
   if (!repository.admin) fail('NoAdmin', `GITHUB_TOKEN has no admin rights on ${repository.full_name}.`);
   if (existing && existing.id !== repository.id) fail('IdentityMismatch', `${repository.full_name} has id ${repository.id}; its record says ${existing.id}.`);
@@ -422,7 +425,7 @@ function prepareOne(ctx: Context, options: PrepareOptions, name: string, session
 // --- adopt:apply -----------------------------------------------------------------------------
 
 // I8: apply runs only from a clean checkout of origin/main, so what it applies was reviewed.
-function assertOnMain(ctx: Context): void {
+export function assertOnMain(ctx: Context): string {
   const git = (args: string[]) => ctx.run('git', ['-C', ctx.root, ...args], { env: childEnvironment(ctx.env) });
   if (git(['fetch', '--quiet', 'origin', 'main']).code !== 0) fail('NotOnMain', 'git fetch origin main failed.');
   const head = git(['rev-parse', 'HEAD']).stdout.trim();
@@ -432,6 +435,7 @@ function assertOnMain(ctx: Context): void {
   // Variable files are ignored by git but override what adopt:apply passes in var.adopt.
   const variableFiles = readdirSync(ctx.root).filter((file) => /^terraform\.tfvars(\.json)?$|\.auto\.tfvars(\.json)?$/.test(file));
   if (variableFiles.length) fail('NotOnMain', `move ${variableFiles.join(', ')} out of the checkout; it can override what adopt:apply passes.`);
+  return head;
 }
 
 function compareMainState(verified: MainState, now: MainState): string[] {

@@ -24,6 +24,8 @@ import { parseOptions, requiredOption } from './lib/options.ts';
 import { definitionPath, moduleAddress, ownerOption, owners, readAdoptions, readExclusions, writeAdoptions } from './lib/owners.ts';
 import type { AdoptionRecord, Owner } from './lib/owners.ts';
 import { assertName } from './lib/project.ts';
+import { stateValues } from './lib/plan-guard.ts';
+import type { StateModule } from './lib/plan-guard.ts';
 import { defaultOwner } from './lib/publishing.ts';
 import { acquireRunLock, defaultMachine } from './lib/run-lock.ts';
 import type { Machine } from './lib/run-lock.ts';
@@ -97,10 +99,10 @@ function record({ owner, name }: RecordOptions, ctx: Context, tofu: Tofu): Adopt
   const module = moduleAddress(owner, name);
   const state: StateModule | undefined = JSON.parse(read(['show', '-json'])).values?.root_module;
   const stateId = stateValues(state, `${module}.github_repository.this`)?.repo_id;
-  if (stateId === undefined) fail('NotCreated', `the state holds no ${module}.github_repository.this.`);
+  if (typeof stateId !== 'number') fail('NotCreated', `the state holds no ${module}.github_repository.this.`);
   // A creation with no Main ruleset did not finish its apply, so it is not recorded.
   const rulesetId = stateValues(state, `${module}.github_repository_ruleset.main`)?.ruleset_id;
-  if (rulesetId === undefined) {
+  if (typeof rulesetId !== 'number') {
     fail('NotCreated', `the state holds no ${module}.github_repository_ruleset.main, so the creation apply did not finish; apply it from a saved plan first.`);
   }
   const outputs = JSON.parse(read(['output', '-json', 'repositories'])) as Record<string, { owner?: string }>;
@@ -119,23 +121,6 @@ function record({ owner, name }: RecordOptions, ctx: Context, tofu: Tofu): Adopt
   };
   writeCreatedRecord(ctx, created);
   return created;
-}
-
-interface StateModule {
-  resources?: Array<{ address: string; values?: { repo_id?: number; ruleset_id?: number } }>;
-  child_modules?: StateModule[];
-}
-
-// The values `tofu show -json` holds at address, or undefined.
-function stateValues(module: StateModule | undefined, address: string): { repo_id?: number; ruleset_id?: number } | undefined {
-  if (!module) return undefined;
-  const found = module.resources?.find((resource) => resource.address === address);
-  if (found) return found.values;
-  for (const child of module.child_modules ?? []) {
-    const values = stateValues(child, address);
-    if (values !== undefined) return values;
-  }
-  return undefined;
 }
 
 export const cliOptions = {

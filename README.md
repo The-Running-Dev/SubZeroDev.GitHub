@@ -14,6 +14,7 @@ Each part has its own page on the [documentation site](https://the-running-dev.g
 - [Generated projects](https://the-running-dev.github.io/SubZeroDev.GitHub/generated-projects): the files a new project starts with.
 - [Adoption and transfer](https://the-running-dev.github.io/SubZeroDev.GitHub/adoption-and-transfer) and [recovery](https://the-running-dev.github.io/SubZeroDev.GitHub/recovery): bringing existing repositories of both owners under management, moving private ones to AbsoluteZeroDev, checking that adoption is complete, and what to do when the state host is lost.
 - [Testing and CI](https://the-running-dev.github.io/SubZeroDev.GitHub/testing-and-ci) and [script internals](https://the-running-dev.github.io/SubZeroDev.GitHub/script-internals): for changing this repository.
+- [Actions artifact policy](https://the-running-dev.github.io/SubZeroDev.GitHub/artifact-policy): centrally governed retention and reviewed repository plans.
 
 ## What every repository gets
 

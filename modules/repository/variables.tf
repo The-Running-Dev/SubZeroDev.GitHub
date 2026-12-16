@@ -91,3 +91,12 @@ variable "release_reviewer" {
   type        = string
   nullable    = false
 }
+variable "artifact_policy" {
+  description = "Approved Actions variable payload and the repository identity it is bound to."
+  type = object({
+    repository_id = number
+    full_name     = string
+    value         = string
+  })
+  default = null
+}

@@ -1,0 +1,14 @@
+{
+  "SchemaVersion": 1,
+  "Classes": {
+    "OptionalBuild": { "Mode": "OptIn", "RetentionDays": 1, "MinimumDays": 1, "MaximumDays": 1 },
+    "IntermediateHandoff": { "Mode": "Required", "RetentionDays": 1, "MinimumDays": 1, "MaximumDays": 1 },
+    "Diagnostics": { "Mode": "Failure", "RetentionDays": 3, "MinimumDays": 1, "MaximumDays": 3 },
+    "TestResults": { "Mode": "WhenRequested", "RetentionDays": 7, "MinimumDays": 1, "MaximumDays": 7 },
+    "AcceptanceEvidence": { "Mode": "Preserve", "RetentionDays": 30, "MinimumDays": 30, "MaximumDays": 30 },
+    "ReleaseAcceptanceEvidence": { "Mode": "Preserve", "RetentionDays": 90, "MinimumDays": 90, "MaximumDays": 90 },
+    "SignedReleaseStaging": { "Mode": "Required", "RetentionDays": 90, "MinimumDays": 90, "MaximumDays": 90 },
+    "DeploymentEvidence": { "Mode": "Preserve", "RetentionDays": 30, "MinimumDays": 30, "MaximumDays": 30 },
+    "DockerBuildRecord": { "Mode": "OptIn", "RetentionDays": 1, "MinimumDays": 1, "MaximumDays": 1 }
+  }
+}

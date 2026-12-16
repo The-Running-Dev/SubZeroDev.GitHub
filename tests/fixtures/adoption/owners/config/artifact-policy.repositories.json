@@ -1,0 +1,8 @@
+{
+  "SchemaVersion": 1,
+  "Repositories": {
+    "The-Running-Dev/Example.Managed": { "RepositoryId": 100, "ClassOverrides": {} },
+    "AbsoluteZeroDev/Example.OrgManaged": { "RepositoryId": 200, "ClassOverrides": {} },
+    "AbsoluteZeroDev/Example.OrgPending": { "RepositoryId": 201, "ClassOverrides": {} }
+  }
+}

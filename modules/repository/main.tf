@@ -29,6 +29,27 @@ resource "github_repository" "this" {
   archive_on_destroy = true
 }
 
+resource "github_actions_variable" "artifact_policy" {
+  count         = var.artifact_policy == null ? 0 : 1
+  repository    = github_repository.this.name
+  variable_name = "SUBZERODEV_ARTIFACT_POLICY"
+  value         = var.artifact_policy.value
+
+  lifecycle {
+    prevent_destroy = true
+
+    precondition {
+      condition     = github_repository.this.repo_id == var.artifact_policy.repository_id && github_repository.this.full_name == var.artifact_policy.full_name
+      error_message = "The artifact policy binding must match the repository's full name and numeric ID."
+    }
+
+    precondition {
+      condition     = length(var.artifact_policy.value) <= 49152
+      error_message = "The artifact policy exceeds GitHub's 48 KiB variable size limit."
+    }
+  }
+}
+
 resource "github_repository_ruleset" "main" {
   name        = "Main"
   repository  = github_repository.this.name

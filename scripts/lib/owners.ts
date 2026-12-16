@@ -10,6 +10,7 @@ import type { Reduction } from './protection.ts';
 
 export type Owner = 'The-Running-Dev' | 'AbsoluteZeroDev';
 export const owners: readonly Owner[] = ['The-Running-Dev', 'AbsoluteZeroDev'];
+export const legacyTemplates = { owner: 'The-Running-Dev', name: 'GitHub-ActionTemplates', id: 1049812876 } as const;
 
 // --owner: either owner, in any case, as its canonical name.
 export function ownerOption(value: string | undefined, fallback: Owner): Owner {

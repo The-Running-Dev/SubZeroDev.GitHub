@@ -17,3 +17,7 @@ output "enforcement" {
 output "release_environment" {
   value = var.publish ? github_repository_environment.release[0].environment : null
 }
+
+output "artifact_policy_value" {
+  value = one(github_actions_variable.artifact_policy[*].value)
+}

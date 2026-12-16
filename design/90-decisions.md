@@ -4,7 +4,22 @@ Append-only. Newest at the top. The rejected alternatives are the point — with
 
 Once the entries pass 64 KiB, `node tools/decisions.ts --rotate` moves the oldest word for word into `design/decisions/` and lists every entry in an `## Index` here; `--show "<words>"` prints an archived one.
 
-## 2026-12-15 — D26 adopt:record refuses a creation with no Main ruleset in the state
+## 2026-12-16 - D27 Stage distribution through reviewed repository bindings
+
+Context: Distributing variables for every definition immediately would put
+unreviewed drift into the creation and adoption plans and could take over a
+pre-existing variable.
+
+Chosen: bind the full repository name and numeric ID after adoption is
+complete. Use a separately reviewed, single-variable plan under the existing
+owner aliases and state host. Accept an import only when its existing value
+is identical. The binding is distribution only, with mandatory enforcement
+required at workflow cutover.
+
+Rejected: automatically adding the variable on initial repository import or
+accepting arbitrary variable changes in an adoption plan.
+
+## 2026-12-15 - D26 adopt:record refuses a creation with no Main ruleset in the state
 
 Status: made while fixing issue #114, which the owner asked to have fixed. Changes D25's
 record of a null ruleset id.
