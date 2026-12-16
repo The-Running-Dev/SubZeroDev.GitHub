@@ -912,3 +912,19 @@ Acceptance:
 - Existing guarded creation, adoption and transfer remain in effect. Live
   apply, the template implementation and mandatory check activation follow
   under their respective prerequisites.
+
+## S13 - Retain reviewed repository bootstrap plans
+
+Status: done
+
+Depends on: S12
+
+Acceptance:
+- A creation preview retains an encrypted plan and an approval digest bound
+  to the existing state, exact repository, proposed definition and seed SHA.
+- Apply rechecks the approved state, GitHub facts and target-scoped plan,
+  applies the retained plan, and pushes only the approved commit to the new
+  repository's empty `main` ref.
+- Main ruleset activation requires its own reviewed plan and live read-back.
+  Canonical deployment also requires the trusted artifact-policy check and
+  live policy binding. Fixtures exercise both phases without GitHub writes.

@@ -40,22 +40,25 @@
 
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { assertNoAdoptionPending } from './adopt-repository.ts';
+import { assertNoAdoptionPending, assertOnMain } from './adopt-repository.ts';
+import { canonicalJson } from './lib/artifact-policy.ts';
 import type { Context } from './lib/context.ts';
 import { defaultContext } from './lib/context.ts';
 import { AdoptionError, fail } from './lib/errors.ts';
-import { childEnvironment, githubToken, readRepository, requiredCheck } from './lib/github.ts';
+import { assertAccess, assertBootstrapVacant, assertProviderEnvironment, childEnvironment, githubToken, readBranchFacts, readMainHead, readRepository, readRuleset, requiredCheck } from './lib/github.ts';
 import { choiceOption, listOption, parseOptions, requiredOption } from './lib/options.ts';
-import { assertNonDestructivePlan, assertTargetScopedPlan } from './lib/plan-guard.ts';
-import type { Phase, Plan } from './lib/plan-guard.ts';
+import { assertNonDestructivePlan, assertTargetScopedPlan, stateValues } from './lib/plan-guard.ts';
+import type { Phase, Plan, StateModule } from './lib/plan-guard.ts';
 import type { ProcessOptions } from './lib/process.ts';
-import { assertNotExcluded, definitionPath, ownerOption, owners, readAdoptions, readExclusions } from './lib/owners.ts';
+import { assertNotExcluded, definitionPath, moduleAddress, ownerOption, owners, readAdoptions, readExclusions } from './lib/owners.ts';
 import type { AdoptionRecord, Owner } from './lib/owners.ts';
 import { assertName } from './lib/project.ts';
 import { defaultOwner, nugetPolicyLines } from './lib/publishing.ts';
+import { bootstrapStateDigest, isSha256, reviewedBootstrap } from './lib/repository-bootstrap.ts';
 import { acquireRunLock, defaultMachine } from './lib/run-lock.ts';
 import type { Machine } from './lib/run-lock.ts';
 import { isMain, main, writeJson } from './lib/runtime.ts';
+import { assertTrackedTofuFiles } from './lib/tofu-config.ts';
 import { repositoryYaml } from './lib/yaml.ts';
 import { writeCreatedRecord } from './record-repository.ts';
 
@@ -72,6 +75,10 @@ export interface RepositoryOptions {
   path?: string;
   // Show the plan and stop without applying.
   planOnly?: boolean;
+  savePlan?: boolean;
+  applyPlan?: string;
+  activateMain?: boolean;
+  seedHead?: string;
   // Accepted and ignored: every saved plan is restricted to the requested creation /
   // ruleset-activation transition.
   targetScoped?: boolean;
@@ -105,10 +112,37 @@ export function createRepository(options: RepositoryOptions, ctx: Context, machi
   }
 }
 
+function validateReviewOptions(options: RepositoryOptions, ctx: Context): boolean {
+  const { savePlan, applyPlan, activateMain, seedHead, path } = options;
+  const reviewed = !!savePlan || applyPlan !== undefined;
+  if (!reviewed && !activateMain && seedHead === undefined) return false;
+  if (!reviewed || (savePlan && applyPlan !== undefined) || (applyPlan !== undefined && !isSha256(applyPlan))
+    || options.planOnly || options.force || !seedHead || !/^[a-f0-9]{40}$/.test(seedHead) || !!path === !!activateMain) {
+    fail('InvalidOption', 'select either --save-plan or --apply-plan SHA256 with --seed-head SHA and either --path or --activate-main.');
+  }
+  if (activateMain && (options.description !== undefined || options.visibility !== undefined || options.topics?.length
+    || options.requiredChecks?.length || options.publish)) {
+    fail('InvalidOption', '--activate-main uses the existing committed repository definition.');
+  }
+  assertProviderEnvironment(ctx.env);
+  if (Object.keys(ctx.env).some((key) => ctx.env[key] && key !== 'TF_VAR_state_passphrase'
+    && /^(TF_CLI_ARGS($|_)|TF_CLI_CONFIG_FILE$|TF_DATA_DIR$|TF_WORKSPACE$|TF_ENCRYPTION$|TF_REATTACH_PROVIDERS$|TF_VAR_)/i.test(key))) {
+    fail('InvalidOption', 'unset OpenTofu command, workspace, encryption, provider and input overrides before reviewed bootstrap.');
+  }
+  if (Object.keys(ctx.env).some((key) => ctx.env[key] && /^GIT_/i.test(key)
+    && !/^GIT_(TERMINAL_PROMPT|OPTIONAL_LOCKS|LFS_PATH|PAGER)$/i.test(key))) {
+    fail('InvalidOption', 'unset Git environment overrides before reviewed bootstrap.');
+  }
+  return true;
+}
+
 // For a caller that already holds .adoption/run.lock and has checked for pending adoptions
 // (new-project).
 export function createRepositoryLocked(options: RepositoryOptions, ctx: Context): void {
   const { name, owner = defaultOwner, planOnly = false, force = false, publish = false } = options;
+  const reviewed = validateReviewOptions(options, ctx);
+  const activates = options.activateMain === true;
+  const previewOnly = planOnly || options.savePlan === true;
   assertName(name);
   assertVisibilityAllowed(owner, options.visibility ?? 'public');
   const { root } = ctx;
@@ -119,7 +153,11 @@ export function createRepositoryLocked(options: RepositoryOptions, ctx: Context)
   const preexisting = adoptions.preexisting.find(same);
   if (preexisting) fail('Managed', `${preexisting} is a pre-existing repository in config/adoptions.json.`);
   const listed = adoptions.adoptions.find((record) => same(record.name));
-  if (listed) fail('Managed', `${listed.name} has an adoption record under ${listed.owner} (id ${listed.id}).`);
+  if (activates) {
+    if (listed?.owner !== owner || listed.name !== name || !listed.main_ruleset_id) {
+      fail('IdentityMismatch', `${owner}/${name} needs a completed record with its exact Main ruleset ID.`);
+    }
+  } else if (listed) fail('Managed', `${listed.name} has an adoption record under ${listed.owner} (id ${listed.id}).`);
   const exclusions = readExclusions(root);
   assertNotExcluded(exclusions, [...exclusions.keys()].find(same) ?? name);
   // I7: a name has one owner.
@@ -132,6 +170,9 @@ export function createRepositoryLocked(options: RepositoryOptions, ctx: Context)
   let recorded = false;
   let mainPushed = false;
   let applyStarted = false;
+  const stateDigest = reviewed ? bootstrapStateDigest(root) : '';
+  const head = reviewed ? assertOnMain(ctx) : '';
+  if (reviewed) assertTrackedTofuFiles(ctx);
 
   const passphrase = ctx.env.TF_VAR_state_passphrase;
   if (!passphrase || passphrase.length < 16) {
@@ -148,22 +189,37 @@ export function createRepositoryLocked(options: RepositoryOptions, ctx: Context)
   // The read after the apply uses this token; a different GH_TOKEN would stop it only then.
   const githubEnv: NodeJS.ProcessEnv = { ...ctx.env, GITHUB_TOKEN: token };
   githubToken(githubEnv);
+  const github = { ...ctx, env: githubEnv };
   // The provider's owner and host come from providers.tf alone.
   const tofuEnv: NodeJS.ProcessEnv = { ...childEnvironment(ctx.env), GITHUB_TOKEN: token };
 
-  let path: string | undefined;
-  if (options.path) {
-    path = resolve(options.path);
+  const path = options.path ? resolve(options.path) : undefined;
+  const seedRemote = `https://github.com/${owner}/${name}.git`;
+  const checkPushUrl = (configured: boolean): void => {
+    const config = configured ? [] : ['-c', `remote.origin.url=${seedRemote}`];
+    const result = ctx.run('git', ['-C', path!, ...config, 'remote', 'get-url', '--push', '--all', 'origin']);
+    if (result.code !== 0 || result.stdout.trim() !== seedRemote) {
+      fail('IdentityMismatch', 'the seed checkout does not resolve a single push URL at the exact approved GitHub repository.');
+    }
+  };
+  const checkSeed = (): void => {
+    if (path === undefined) return;
     if (!existsSync(path)) throw new Error(`${path} does not exist.`);
-    if (ctx.run('git', ['-C', path, 'rev-parse', '--verify', '--quiet', 'refs/heads/main']).code !== 0) {
+    const seed = ctx.run('git', ['-C', path, 'rev-parse', '--verify', '--quiet', 'refs/heads/main']);
+    if (seed.code !== 0) {
       throw new Error(`${path} has no local main branch to push.`);
     }
-    if (ctx.run('git', ['-C', path, 'remote']).stdout.split(/\r?\n/).includes('origin')) {
+    if (reviewed && seed.stdout.trim() !== options.seedHead) fail('PlanStale', `${path} main does not match the reviewed seed SHA.`);
+    const remotes = ctx.run('git', ['-C', path, 'remote']);
+    if (remotes.code !== 0 || remotes.stdout.split(/\r?\n/).includes('origin')) {
       throw new Error(`${path} already has an origin remote; remove it or create the repository without --path.`);
     }
-  }
+    if (reviewed) checkPushUrl(false);
+  };
+  checkSeed();
 
-  if (existsSync(definition) && !force) {
+  if (activates && !existsSync(definition)) fail('IdentityMismatch', `${definition} does not exist.`);
+  if (!activates && existsSync(definition) && !force) {
     throw new Error(`${definition} already exists. Edit it and run tofu apply, or re-run with --force to overwrite.`);
   }
 
@@ -192,7 +248,7 @@ export function createRepositoryLocked(options: RepositoryOptions, ctx: Context)
     }
   };
 
-  const yaml = repositoryYaml({
+  const yaml = activates ? readFileSync(definition, 'utf8') : repositoryYaml({
     description: options.description ?? '',
     visibility: options.visibility ?? 'public',
     topics: options.topics ?? [],
@@ -201,24 +257,73 @@ export function createRepositoryLocked(options: RepositoryOptions, ctx: Context)
     publish,
   });
 
+  const verifyLive = (record: { id: number; main_ruleset_id: number | null }, enforcement: 'disabled' | 'active',
+    seeded = true) => {
+    const repository = readRepository(github, owner, name);
+    const privateFlag = (repository.settings as { private?: unknown })?.private;
+    if (repository.id !== record.id || repository.archived || !repository.admin || !record.main_ruleset_id
+      || typeof privateFlag !== 'boolean' || (!activates && repository.visibility !== (options.visibility ?? 'public'))
+      || [...exclusions.values()].some(({ id }) => id === repository.id)) {
+      fail('IdentityMismatch', `${owner}/${name} does not match the expected unarchived, managed repository.`);
+    }
+    const ruleset = readRuleset(github, owner, name, record.main_ruleset_id);
+    if (ruleset.id !== record.main_ruleset_id || ruleset.source !== 'Repository' || ruleset.name !== 'Main'
+      || ruleset.target !== 'branch' || ruleset.enforcement !== enforcement) {
+      fail('VerifyFailed', `${owner}/${name} does not have the expected ${enforcement} Main ruleset.`);
+    }
+    if (seeded ? repository.default_branch_name !== 'main' || readMainHead(github, owner, name) !== options.seedHead
+      : readBranchFacts(github, owner, name).kind !== 'Branchless') {
+      fail('VerifyFailed', `${owner}/${name} does not have the expected main ref state.`);
+    }
+    return { repository, ruleset };
+  };
+  const readLive = (): unknown => {
+    assertAccess(github, owner);
+    if (activates) return verifyLive(listed!, 'disabled');
+    assertBootstrapVacant(github, owner, name);
+    return 'vacant';
+  };
+  const live = reviewed ? readLive() : undefined;
+  const checkWorkspace = () => {
+    if (tofu(['workspace', 'show']).trim() !== 'default') fail('WrongHost', 'reviewed bootstrap requires the local default OpenTofu workspace.');
+  };
+  const assertFresh = () => {
+    checkWorkspace();
+    assertTrackedTofuFiles(ctx);
+    checkSeed();
+    if (assertOnMain(ctx) !== head || canonicalJson(readLive()) !== canonicalJson(live) || bootstrapStateDigest(root) !== stateDigest
+      || readFileSync(definition, 'utf8') !== yaml) {
+      fail('PlanStale', 'the target, encrypted state or repository definition changed during verification.');
+    }
+  };
+
   // The record says what was created: GitHub's id, the Main ruleset from the state, and the
   // YAML's required checks (D22).
-  const recordCreated = (): CreatedOutput => {
+  const recordCreated = () => {
     // Keyed by name, unique across owners; each value also names its owner.
     const outputs = JSON.parse(tofu(['output', '-json', 'repositories'])) as Record<string, CreatedOutput>;
     const output = outputs[name];
     if (output?.owner !== owner) fail('IdentityMismatch', `the repositories output gives ${name} the owner ${output?.owner ?? 'none'}, not ${owner}.`);
-    const repository = readRepository({ ...ctx, env: githubEnv }, owner, name);
+    const repository = readRepository(github, owner, name);
     const rulesetId = Number(output.ruleset_id);
     const record: AdoptionRecord = {
       owner, name, id: repository.id,
       main_ruleset_id: output.ruleset_id !== null && Number.isInteger(rulesetId) && rulesetId > 0 ? rulesetId : null,
       previous_ruleset_ids: [], checks: (options.requiredChecks ?? []).map(checkFrom), pins: {}, reductions: [], initialise_main: false,
     };
+    if (reviewed) {
+      const state = (JSON.parse(tofu(['show', '-json'])) as { values?: { root_module?: StateModule } }).values?.root_module;
+      const address = moduleAddress(owner, name);
+      if (stateValues(state, `${address}.github_repository.this`)?.repo_id !== record.id
+        || stateValues(state, `${address}.github_repository_ruleset.main`)?.ruleset_id !== record.main_ruleset_id) {
+        fail('IdentityMismatch', `${owner}/${name}: repository or Main ruleset ID differs between state, outputs and GitHub.`);
+      }
+      verifyLive(record, 'disabled', false);
+    }
     writeCreatedRecord(ctx, record);
     recorded = true;
     ctx.log.success(`${name}: adoption record written; commit ${definition} and config/adoptions.json together.`);
-    return output;
+    return { output, record };
   };
 
   const printPublishing = (): void => {
@@ -228,10 +333,39 @@ export function createRepositoryLocked(options: RepositoryOptions, ctx: Context)
 
   // A plan-only run puts the definition back the way it found it.
   const previous = existsSync(definition) ? readFileSync(definition) : undefined;
-  mkdirSync(dirname(definition), { recursive: true });
-  writeFileSync(definition, yaml);
+  if (!activates) {
+    mkdirSync(dirname(definition), { recursive: true });
+    writeFileSync(definition, yaml);
+  }
 
   try {
+    if (reviewed) {
+      tofu(['init', '-input=false', '-lockfile=readonly'], { stdio: 'inherit' });
+      checkWorkspace();
+      if (!activates) tofuEnv.TF_VAR_bootstrap_repositories = JSON.stringify([name]);
+      reviewedBootstrap(ctx, tofu, {
+        head, stateDigest, owner, name, publish, seed: options.seedHead!, phase: activates ? 'Activate' : 'Create',
+        definition: yaml, live, rulesetId: activates ? listed!.main_ruleset_id! : undefined,
+      }, options.applyPlan, assertFresh, () => { applyStarted = true; });
+      if (previewOnly) return;
+      if (activates) {
+        verifyLive(listed!, 'active');
+        ctx.log.success(`${name}: reviewed Main ruleset activation verified.`);
+        return;
+      }
+      creationApplied = true;
+      const { record } = recordCreated();
+      git(['remote', 'add', 'origin', seedRemote]);
+      checkPushUrl(true);
+      git(['-c', 'credential.helper=', '-c', 'credential.helper=!gh auth git-credential', '-c', 'http.followRedirects=false',
+        '-c', 'http.sslVerify=true', 'push', '--no-verify', '--no-follow-tags',
+        '--recurse-submodules=no', '--force-with-lease=refs/heads/main:', 'origin', `${options.seedHead}:refs/heads/main`],
+      { env: { ...childEnvironment(ctx.env), GH_TOKEN: token, GIT_TERMINAL_PROMPT: '0' }, stdio: 'inherit' });
+      mainPushed = true;
+      verifyLive(record, 'disabled');
+      ctx.log.success(`${name}: seed verified and Main ruleset remains disabled pending separately reviewed activation.`);
+      return;
+    }
     tofu(['init', '-input=false'], { stdio: 'inherit' });
 
     if (!path) {
@@ -249,7 +383,7 @@ export function createRepositoryLocked(options: RepositoryOptions, ctx: Context)
       if (planOnly) return;
       creationApplied = true;
 
-      const output = recordCreated();
+      const { output } = recordCreated();
       git(['remote', 'add', 'origin', output.http_clone_url]);
       git(['push', '-u', 'origin', 'main'], { stdio: 'inherit' });
       mainPushed = true;
@@ -261,8 +395,10 @@ export function createRepositoryLocked(options: RepositoryOptions, ctx: Context)
     planAndApply('Activate');
     printPublishing();
   } catch (error) {
-    if (!planOnly) {
-      const progress = mainPushed
+    if (!previewOnly && (!reviewed || applyStarted)) {
+      const progress = activates
+        ? 'Activation was attempted. Read back the live ruleset and state before any recovery.'
+        : mainPushed
         ? 'Creation apply and main push completed; ruleset activation did not complete.'
         : creationApplied
           ? recorded ? 'Creation apply completed; main push did not complete.'
@@ -273,12 +409,13 @@ export function createRepositoryLocked(options: RepositoryOptions, ctx: Context)
       // An AdoptionError keeps its code, so a caller still sees IdentityMismatch or NoToken.
       const coded = error instanceof AdoptionError ? error : undefined;
       const reason = coded ? coded.message.slice(coded.code.length + 2) : (error as Error).message;
-      const message = `Target-scoped setup stopped: ${reason} ${progress} Definition retained at ${definition}. Verify remote state before retrying; no rollback was attempted.`;
+      const status = mainPushed && reviewed && !activates ? 'Creation and main push completed; seed read-back did not pass.' : progress;
+      const message = `Target-scoped setup stopped: ${reason} ${status} Definition retained at ${definition}. Verify remote state before retrying; no rollback was attempted.`;
       throw coded ? new AdoptionError(coded.code, message) : new Error(message);
     }
     throw error;
   } finally {
-    if (planOnly) {
+    if (!activates && (previewOnly || (reviewed && !applyStarted))) {
       if (previous === undefined) rmSync(definition, { force: true });
       else writeFileSync(definition, previous);
     }
@@ -303,6 +440,10 @@ export const cliOptions = {
   'required-check': { type: 'string', multiple: true },
   path: { type: 'string' },
   'plan-only': { type: 'boolean' },
+  'save-plan': { type: 'boolean' },
+  'apply-plan': { type: 'string' },
+  'activate-main': { type: 'boolean' },
+  'seed-head': { type: 'string' },
   'target-scoped': { type: 'boolean' },
   force: { type: 'boolean' },
   publish: { type: 'boolean' },
@@ -319,11 +460,15 @@ export function run(args: string[], ctx: Context = defaultContext()): void {
     name: requiredOption(values.name, 'name'),
     owner: ownerOption(values.owner, defaultOwner),
     description: values.description,
-    visibility: choiceOption(values.visibility, 'visibility', ['public', 'private'] as const, 'public'),
+    visibility: values.visibility === undefined ? undefined : choiceOption(values.visibility, 'visibility', ['public', 'private'] as const, 'public'),
     topics: listOption(values.topics),
     requiredChecks: listOption(values['required-check']),
     path: values.path,
     planOnly: values['plan-only'],
+    savePlan: values['save-plan'],
+    applyPlan: values['apply-plan'],
+    activateMain: values['activate-main'],
+    seedHead: values['seed-head'],
     targetScoped: values['target-scoped'],
     force: values.force,
     publish: values.publish,

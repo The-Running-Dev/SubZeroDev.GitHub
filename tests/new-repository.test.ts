@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { hostname } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, test } from 'node:test';
@@ -45,6 +45,77 @@ function setupWithPath(t: TestContext, cloneUrl?: string) {
   if (!cloneUrl) context.mock.cloneUrl = remote;
   context.mock.plans = [creationPlan(true), activationPlan()];
   return { ...context, local, remote };
+}
+
+function setupReview(t: TestContext) {
+  const { root, local, mock, create, ctx, definition } = setupWithPath(t);
+  const state = join(root, 'terraform.tfstate');
+  const seedHead = git(local, 'rev-parse', 'main');
+  const destination = `repos/The-Running-Dev/${name}`;
+  const plans = join(root, '.adoption', 'repository-plans');
+  const { run } = ctx;
+  const applied: Buffer[] = [];
+  const pushes: string[][] = [];
+  const remote = { exists: false, enforcement: 'disabled', head: '', count: 0, private: false, pushUrl: '', workspace: 'default', stateId: 4242 };
+  const ok = (stdout = '') => ({ code: 0, stdout, stderr: '', found: true });
+  const http = (status: number, body: unknown) => ok(`HTTP/2.0 ${status} status\r\n\r\n${JSON.stringify(body)}`);
+  mkdirSync(join(root, 'modules', 'repository'), { recursive: true });
+  writeFileSync(state, '{"encrypted_data":"state"}');
+  ctx.run = (command, args, options) => {
+    if (command === 'git' && args[1] === root) return ok(args[2] === 'rev-parse' ? 'f'.repeat(40) : '');
+    if (command === 'git' && args.includes('get-url')) return ok(remote.pushUrl || `https://github.com/The-Running-Dev/${name}.git\n`);
+    if (command === 'git' && args.includes('push')) {
+      pushes.push(args);
+      remote.head = seedHead;
+      return ok();
+    }
+    if (command === 'gh' && args[0] === 'api') {
+      const path = args.at(-1);
+      if (path === 'user') return http(200, { login: 'The-Running-Dev', owned_private_repos: 0, public_repos: remote.count });
+      if (path === 'user/repos?affiliation=owner&per_page=100&page=1' || path === `${destination}/branches?per_page=100`) return http(200, []);
+      if (path === `${destination}/git/ref/heads/main`) return remote.head
+        ? http(200, { ref: 'refs/heads/main', object: { type: 'commit', sha: remote.head } })
+        : http(409, { message: 'Git Repository is empty.' });
+      if (path === `${destination}/rulesets/3131`) return http(200, {
+        id: 3131, name: 'Main', target: 'branch', source_type: 'Repository', enforcement: remote.enforcement,
+      });
+      if (!remote.exists) return http(404, { message: 'Not Found' });
+      if (path === destination) return http(200, {
+        id: 4242, full_name: `The-Running-Dev/${name}`, private: remote.private, default_branch: 'main', permissions: { admin: true },
+      });
+    }
+    if (command === 'tofu' && args[1] === 'workspace') return ok(remote.workspace);
+    if (command === 'tofu' && args[1] === 'show') {
+      if (args.length === 3) return ok(JSON.stringify({ values: { root_module: { resources: [
+        { address: repositoryAddress, values: { repo_id: remote.stateId } },
+        { address: rulesetAddress, values: { ruleset_id: 3131 } },
+      ] } } }));
+      const envelope = JSON.parse(readFileSync(args.at(-1)!, 'utf8')) as { encrypted_data: string };
+      return ok(Buffer.from(envelope.encrypted_data, 'base64').toString('utf8'));
+    }
+    const result = run(command, args, options);
+    if (command === 'tofu' && args[1] === 'plan' && result.code === 0) {
+      const path = args.find((arg) => arg.startsWith('-out='))!.slice(5);
+      const encrypted_data = readFileSync(path).toString('base64');
+      writeFileSync(path, JSON.stringify({ encrypted_data, nonce: mock.commands().length }));
+    }
+    if (command === 'tofu' && args[1] === 'apply') {
+      applied.push(readFileSync(args.at(-1)!));
+      remote.exists = true;
+      if (options?.env?.TF_VAR_bootstrap_repositories === undefined) remote.enforcement = 'active';
+    }
+    return result;
+  };
+  const createReviewed = (options: Partial<RepositoryOptions>) => create({ path: local, seedHead, ...options });
+  const preview = (options: Partial<RepositoryOptions> = {}) => {
+    const before = new Set(existsSync(plans) ? readdirSync(plans) : []);
+    createReviewed({ savePlan: true, ...options });
+    const approval = readdirSync(plans).find((dir) => !before.has(dir))!;
+    assert.match(approval, /^[a-f0-9]{64}$/);
+    return { approval, path: join(plans, approval, 'bootstrap.tfplan') };
+  };
+  mock.plans = [creationPlan(true), creationPlan(true)];
+  return { root, local, mock, ctx, definition, state, remote, seedHead, createReviewed, preview, applied, pushes };
 }
 
 interface ResourceChange {
@@ -96,6 +167,101 @@ function activationPlan() {
     }),
   ];
 }
+
+describe('reviewed repository bootstrap', () => {
+  test('retains the preview, applies those exact bytes, seeds only the approved main, and reviews activation separately', (t) => {
+    const { preview, createReviewed, applied, pushes, remote, seedHead, definition, mock } = setupReview(t);
+    const creation = preview();
+    assert.equal(existsSync(definition), false);
+    assert.equal(applied.length, 0);
+    assert.equal(remote.exists, false);
+    createReviewed({ applyPlan: creation.approval });
+    assert.equal(existsSync(definition), true);
+    assert.deepEqual(applied, [readFileSync(creation.path)]);
+    assert.equal(pushes.length, 1);
+    assert.deepEqual(pushes[0].slice(-4), ['--recurse-submodules=no', '--force-with-lease=refs/heads/main:', 'origin', `${seedHead}:refs/heads/main`]);
+    assert.equal(remote.enforcement, 'disabled');
+
+    const activate = { path: undefined, activateMain: true };
+    const activation = activationPlan();
+    for (const resource of activation) {
+      resource.change.before!.id = resource.change.after!.id = '3131';
+    }
+    mock.plans = [activation, activation];
+    const approvedActivation = preview(activate);
+    assert.equal(applied.length, 1);
+    createReviewed({ ...activate, applyPlan: approvedActivation.approval });
+    assert.deepEqual(applied, [readFileSync(creation.path), readFileSync(approvedActivation.path)]);
+    assert.equal(pushes.length, 1);
+    assert.equal(remote.enforcement, 'active');
+  });
+
+  test('refuses tampered retained bytes and restores the candidate definition', (t) => {
+    const { preview, createReviewed, applied, definition } = setupReview(t);
+    const { approval, path } = preview();
+    writeFileSync(path, '{"encrypted_data":"a different plan"}');
+    assert.throws(() => createReviewed({ applyPlan: approval }), /PlanStale/);
+    assert.deepEqual(applied, []);
+    assert.equal(existsSync(definition), false);
+  });
+
+  test('refuses missing state, an incomplete vacancy inventory or a different seed before creating a plan', (t) => {
+    const { state, remote, createReviewed, mock, ctx } = setupReview(t);
+    ctx.env.GIT_DIR = 'other';
+    assert.throws(() => createReviewed({ savePlan: true }), /unset Git environment overrides/);
+    delete ctx.env.GIT_DIR;
+    const bytes = readFileSync(state);
+    rmSync(state);
+    assert.throws(() => createReviewed({ savePlan: true }), /existing encrypted terraform.tfstate/);
+    writeFileSync(state, bytes);
+    remote.count = 1;
+    assert.throws(() => createReviewed({ savePlan: true }), /does not match its public and private counts/);
+    assert.throws(() => createReviewed({ savePlan: true, seedHead: 'f'.repeat(40) }), /does not match the reviewed seed SHA/);
+    assert.deepEqual(mock.commands(), []);
+  });
+
+  test('refuses a changed state, then refuses changed live plan contents with the original state', (t) => {
+    const { preview, createReviewed, mock, state, applied, definition } = setupReview(t);
+    const original = readFileSync(state);
+    const { approval } = preview();
+    writeFileSync(state, '{"encrypted_data":"other state"}');
+    assert.throws(() => createReviewed({ applyPlan: approval }), /PlanStale/);
+    writeFileSync(state, original);
+    const changed = creationPlan(true);
+    repository(changed).change.after!.description = 'Changed';
+    mock.plans = [changed];
+    assert.throws(() => createReviewed({ applyPlan: approval }), /read-only recheck differs/);
+    assert.deepEqual(applied, []);
+    assert.equal(existsSync(definition), false);
+  });
+
+  test('refuses a persisted alternate workspace or rewritten push URL, and never seeds a visibility mismatch', (t) => {
+    const { preview, createReviewed, remote, applied, pushes, mock } = setupReview(t);
+    remote.pushUrl = 'https://github.com/elsewhere/copy.git';
+    assert.throws(() => createReviewed({ savePlan: true }), /exact approved GitHub repository/);
+    assert.deepEqual(mock.commands(), []);
+    remote.pushUrl = '';
+    remote.workspace = 'copy';
+    assert.throws(() => createReviewed({ savePlan: true }), /default OpenTofu workspace/);
+    assert.deepEqual(mock.commands(), ['init']);
+    remote.workspace = 'default';
+    const { approval } = preview();
+    remote.private = true;
+    assert.throws(() => createReviewed({ applyPlan: approval }), /does not match the expected unarchived, managed repository/);
+    assert.equal(applied.length, 1);
+    assert.deepEqual(pushes, []);
+  });
+
+  test('leaves the definition for recovery and never seeds a repository with a different state ID', (t) => {
+    const { preview, createReviewed, remote, applied, pushes, definition } = setupReview(t);
+    const { approval } = preview();
+    remote.stateId = 7777;
+    assert.throws(() => createReviewed({ applyPlan: approval }), /ID differs between state, outputs and GitHub/);
+    assert.equal(existsSync(definition), true);
+    assert.equal(applied.length, 1);
+    assert.deepEqual(pushes, []);
+  });
+});
 
 type Mutation = (plan: ResourceChange[]) => ResourceChange[];
 const repository = (plan: ResourceChange[]) => plan.find((resource) => resource.address === repositoryAddress)!;
