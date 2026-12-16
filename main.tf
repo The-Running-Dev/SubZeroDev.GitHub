@@ -121,6 +121,7 @@ module "repository" {
   required_checks = try(each.value.required_checks, null)
   protection      = try(each.value.protection, null)
   publish         = try(each.value.publish, null)
+  artifact_policy = try(local.policy_payloads["The-Running-Dev/${each.key}"], null)
   enforcement     = contains(var.bootstrap_repositories, each.key) ? "disabled" : "active"
 
   # The owner is a user account, so its own approval gates a release.
@@ -144,6 +145,7 @@ module "organization_repository" {
   required_checks = try(each.value.required_checks, null)
   protection      = try(each.value.protection, null)
   publish         = try(each.value.publish, null)
+  artifact_policy = try(local.policy_payloads["AbsoluteZeroDev/${each.key}"], null)
   enforcement     = contains(var.bootstrap_repositories, each.key) ? "disabled" : "active"
 
   # An organization has no user login to approve a release; the owner's own approval gates it.

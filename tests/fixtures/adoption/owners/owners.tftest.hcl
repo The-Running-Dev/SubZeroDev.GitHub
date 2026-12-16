@@ -23,16 +23,36 @@ variables {
   state_passphrase = "tofu-test-passphrase"
 }
 
+override_resource {
+  target = module.organization_repository["Example.OrgManaged"].github_repository.this
+  values = {
+    html_url  = "https://github.com/AbsoluteZeroDev/Example.OrgManaged"
+    full_name = "AbsoluteZeroDev/Example.OrgManaged"
+    repo_id   = 200
+  }
+}
+
+override_resource {
+  target = module.repository["Example.Managed"].github_repository.this
+  values = {
+    full_name = "The-Running-Dev/Example.Managed"
+    repo_id   = 100
+  }
+}
+
 # S2.9: a file in repositories/AbsoluteZeroDev/ is managed by the organization's module call
 # and provider; its adoption record imports there only while var.adopt names it.
 run "organization_file_uses_the_organization_provider" {
-  command = apply
+  command = plan
 
-  override_resource {
-    target = module.organization_repository["Example.OrgManaged"].github_repository.this
-    values = {
-      html_url = "https://github.com/AbsoluteZeroDev/Example.OrgManaged"
-    }
+  assert {
+    condition = (
+      module.organization_repository["Example.OrgManaged"].artifact_policy_value == local.policy_payloads["AbsoluteZeroDev/Example.OrgManaged"].value
+      && module.repository["Example.Managed"].artifact_policy_value == local.policy_payloads["The-Running-Dev/Example.Managed"].value
+      && jsonencode(jsondecode(module.organization_repository["Example.OrgManaged"].artifact_policy_value).Classes) == jsonencode(local.policy_defaults.Classes)
+      && jsonencode(jsondecode(module.repository["Example.Managed"].artifact_policy_value).Classes) == jsonencode(local.policy_defaults.Classes)
+    )
+    error_message = "Both owner aliases must distribute the same central classes with their own repository identity."
   }
 
   assert {
@@ -74,6 +94,7 @@ run "adopt_imports_at_the_organization_address" {
       && length(local.imports["The-Running-Dev"]) == 0
       && contains(keys(local.repositories["AbsoluteZeroDev"]), "Example.OrgPending")
       && !contains(keys(local.repositories["The-Running-Dev"]), "Example.OrgPending")
+      && !contains(keys(local.policy_payloads), "AbsoluteZeroDev/Example.OrgPending")
     )
     error_message = "var.adopt must import the organization's record at module.organization_repository, with its ruleset id, and nothing under The-Running-Dev."
   }

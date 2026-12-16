@@ -90,3 +90,9 @@ tofu apply standard.tfplan
 ```
 
 The module's tests in `tests/module.tftest.hcl` describe the standard too. Update them in the same pull request; see [Testing and CI](12-testing-and-ci.md).
+## Actions artifacts
+
+The central [artifact policy contract](./16-artifact-policy.md) defines the
+classes, retention windows and repository variable used by managed workflows.
+Activation is per repository and requires a compliant workflow and an
+enforced policy check. A repository variable alone does not activate the check.

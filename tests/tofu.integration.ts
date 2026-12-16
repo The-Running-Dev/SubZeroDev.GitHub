@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, describe, test } from 'node:test';
@@ -124,15 +124,19 @@ describe('Adoption gating, as OpenTofu plans it (S1.23, S2.9)', { skip }, () => 
 
   // progress keys are "<owner>/<name>". A scenario folder holds its *.tftest.hcl files, and
   // may hold repositories/ and config/ folders laid over the shared ones.
-  function fixtureRoot(scenario: string, progress: Record<string, string>): string {
-    const root = join(folder, scenario);
-    for (const file of ['main.tf', 'outputs.tf', 'providers.tf', 'variables.tf', 'versions.tf', '.terraform.lock.hcl']) {
+  function fixtureRoot(scenario: string, progress: Record<string, string>, name = scenario): string {
+    const root = join(folder, name);
+    for (const file of ['main.tf', 'artifact-policy.tf', 'outputs.tf', 'providers.tf', 'variables.tf', 'versions.tf', '.terraform.lock.hcl']) {
       cpSync(join(repositoryRoot, file), join(root, file));
     }
     for (const dir of ['modules', '.terraform']) cpSync(join(repositoryRoot, dir), join(root, dir), { recursive: true });
     for (const dir of ['repositories', 'config']) {
       cpSync(join(fixtures, dir), join(root, dir), { recursive: true });
       if (existsSync(join(fixtures, scenario, dir))) cpSync(join(fixtures, scenario, dir), join(root, dir), { recursive: true });
+    }
+    cpSync(join(repositoryRoot, 'config', 'artifact-policy.defaults.json'), join(root, 'config', 'artifact-policy.defaults.json'));
+    if (!existsSync(join(root, 'config', 'artifact-policy.repositories.json'))) {
+      cpSync(join(repositoryRoot, 'config', 'artifact-policy.repositories.json'), join(root, 'config', 'artifact-policy.repositories.json'));
     }
     mkdirSync(join(root, 'tests'));
     const tests = existsSync(join(fixtures, scenario)) ? readdirSync(join(fixtures, scenario)) : [];
@@ -168,6 +172,20 @@ describe('Adoption gating, as OpenTofu plans it (S1.23, S2.9)', { skip }, () => 
       assert.match(result.stdout, /Success! \d+ passed, 0 failed/);
     });
   }
+
+  test('refuses a policy variable at a mismatched repository ID', () => {
+    const root = fixtureRoot('owners', { [complete]: 'complete', [pending]: 'prepared', [orgPending]: 'prepared' }, 'owners-wrong-id');
+    const file = join(root, 'tests', 'owners.tftest.hcl');
+    const source = readFileSync(file, 'utf8');
+    const injected = source.replace(/repo_id\s*=\s*200\b/, 'repo_id = 999');
+    assert.notEqual(source, injected);
+    writeFileSync(file, injected);
+    const init = fixtureTofu(root, 'init', '-input=false', '-backend=false');
+    assert.equal(init.code, 0, init.stdout + init.stderr);
+    const result = fixtureTofu(root, 'test');
+    assert.notEqual(result.code, 0);
+    assert.match(result.stdout + result.stderr, /artifact policy binding must match the repository.s full name and numeric\s+ID/i);
+  });
 
   // These preconditions read no variable, so OpenTofu refuses already at validate, before any
   // plan, and tofu test's expect_failures cannot catch that: validate itself is the check.

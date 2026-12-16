@@ -108,3 +108,11 @@ Each provider also reads one canary repository in `main.tf`: `SubZeroDev.GitHub`
 - **Enforced.** OpenTofu refuses to read or write an unencrypted state or plan.
 
 The backend is the default local one, so the state is `terraform.tfstate` in the repository root. Git ignores it, together with `.terraform/`, `*.tfstate.*` and `*.tfplan`. Keep a backup of the state and the passphrase together; either one alone is useless.
+## Artifact policy variables
+
+Both owner aliases pass each approved repository's policy into the existing
+repository module. The binding includes the full name and numeric repository
+ID. The repository resource must match both before OpenTofu can manage the
+reserved Actions variable. Pending adoptions wait until their progress is
+complete. Use the [artifact policy commands](./16-artifact-policy.md) for a
+scoped plan and read-back.
