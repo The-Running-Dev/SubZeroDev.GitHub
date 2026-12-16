@@ -4,7 +4,7 @@
 
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { describe, test } from 'node:test';
 import type { TestContext } from 'node:test';
@@ -40,7 +40,13 @@ async function gate(t: TestContext, files: Record<string, string>, options: { ar
   write(docs, files);
   const settings = join(folder, 'rules.psd1');
   writeFileSync(settings, options.settings ?? rules);
-  const args = ['-NoProfile', '-NonInteractive', '-File', script, '-Path', docs, '-SettingsPath', settings, ...(options.args ?? [])];
+  // The gate takes its repository root from its own location, and refuses a link that leaves
+  // that root. So it runs from a copy inside the throwaway folder, which a .git marks as the root.
+  mkdirSync(join(folder, '.git'));
+  mkdirSync(join(folder, 'build'));
+  const installed = join(folder, 'build', 'Test-Documentation.ps1');
+  copyFileSync(script, installed);
+  const args = ['-NoProfile', '-NonInteractive', '-File', installed, '-Path', docs, '-SettingsPath', settings, ...(options.args ?? [])];
   // PowerShell now and then crashes while starting on a CI runner and ends with no exit code.
   // That is not the gate's answer, which always comes with a code, so it runs once more.
   const result = await runPwsh(args);
