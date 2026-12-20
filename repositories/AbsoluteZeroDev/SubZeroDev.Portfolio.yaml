@@ -1,0 +1,8 @@
+description: ''
+homepage_url: 'http://portfolio.subzerodev.com/'
+visibility: private
+auto_init: false
+protection:
+  allowed_merge_methods:
+    - 'squash'
+    - 'rebase'
