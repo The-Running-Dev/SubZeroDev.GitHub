@@ -1,0 +1,7 @@
+description: 'Self-hosted n8n workflows with AI steps run through AgentConsole'
+visibility: private
+topics:
+  - 'n8n'
+  - 'automation'
+  - 'typescript'
+auto_init: false
