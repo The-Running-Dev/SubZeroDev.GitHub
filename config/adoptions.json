@@ -530,6 +530,17 @@
       "initialise_main": true
     },
     {
+      "owner": "AbsoluteZeroDev",
+      "name": "SubZeroDev.ProjectAir",
+      "id": 1508406997,
+      "main_ruleset_id": null,
+      "previous_ruleset_ids": [],
+      "checks": [],
+      "pins": {},
+      "reductions": [],
+      "initialise_main": false
+    },
+    {
       "owner": "The-Running-Dev",
       "name": "SubZeroDev.Runners",
       "id": 1440083489,
