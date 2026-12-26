@@ -331,6 +331,17 @@
       "initialise_main": true
     },
     {
+      "owner": "The-Running-Dev",
+      "name": "SubZeroDev.Mcp",
+      "id": 1512405800,
+      "main_ruleset_id": 30553083,
+      "previous_ruleset_ids": [],
+      "checks": [],
+      "pins": {},
+      "reductions": [],
+      "initialise_main": false
+    },
+    {
       "owner": "AbsoluteZeroDev",
       "name": "SubZeroDev.Media",
       "id": 1435744769,
