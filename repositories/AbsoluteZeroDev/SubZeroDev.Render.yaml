@@ -1,0 +1,7 @@
+description: ''
+visibility: private
+topics:
+  - 'rust'
+  - 'wgpu'
+  - 'rendering'
+auto_init: false
