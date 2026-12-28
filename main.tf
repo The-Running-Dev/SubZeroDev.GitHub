@@ -107,6 +107,12 @@ data "github_repository" "canary_absolutezerodev" {
   }
 }
 
+# A rename changes the address; this keeps the same repository instead of archiving it.
+moved {
+  from = module.repository["SubZeroDev.Mcp"]
+  to   = module.repository["SubZeroDev.MCP"]
+}
+
 # The-Running-Dev's repositories keep the addresses they had before a second owner (I8).
 module "repository" {
   source   = "./modules/repository"
