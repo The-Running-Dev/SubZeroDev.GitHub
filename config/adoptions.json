@@ -282,6 +282,17 @@
       "initialise_main": false
     },
     {
+      "owner": "AbsoluteZeroDev",
+      "name": "SubZeroDev.JobHunter",
+      "id": 1516796962,
+      "main_ruleset_id": 30803670,
+      "previous_ruleset_ids": [],
+      "checks": [],
+      "pins": {},
+      "reductions": [],
+      "initialise_main": false
+    },
+    {
       "owner": "The-Running-Dev",
       "name": "SubZeroDev.Journal",
       "id": 1212807673,

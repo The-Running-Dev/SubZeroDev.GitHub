@@ -1,0 +1,6 @@
+description: 'Private job-hunting app: import a CV, verify vacancies, tailor application packages, publish application pages and track submissions.'
+visibility: private
+topics:
+  - 'job-search'
+  - 'automation'
+auto_init: false
