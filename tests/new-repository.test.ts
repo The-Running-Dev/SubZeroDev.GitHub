@@ -63,6 +63,7 @@ function setupReview(t: TestContext) {
   writeFileSync(state, '{"encrypted_data":"state"}');
   ctx.run = (command, args, options) => {
     if (command === 'git' && args[1] === root) return ok(args[2] === 'rev-parse' ? 'f'.repeat(40) : '');
+    if (command === 'git' && args.includes('-v') && remote.pushUrl) return ok('origin\t' + remote.pushUrl + ' (push)\n');
     if (command === 'git' && args.includes('get-url')) return ok(remote.pushUrl || `https://github.com/The-Running-Dev/${name}.git\n`);
     if (command === 'git' && args.includes('push')) {
       pushes.push(args);
@@ -249,6 +250,18 @@ describe('reviewed repository bootstrap', () => {
     remote.private = true;
     assert.throws(() => createReviewed({ applyPlan: approval }), /does not match the expected unarchived, managed repository/);
     assert.equal(applied.length, 1);
+    assert.deepEqual(pushes, []);
+  });
+
+  test('resolves an unconfigured seed origin using real Git and refuses push URL rewrites', (t) => {
+    const { local, preview, createReviewed, seedHead, applied, pushes } = setupReview(t);
+    const approved = preview();
+    assert.match(approved.approval, /^[a-f0-9]{64}$/);
+    assert.equal(git(local, 'remote'), '');
+    assert.equal(git(local, 'rev-parse', 'main'), seedHead);
+    git(local, 'config', 'url.https://elsewhere.invalid/.pushInsteadOf', 'https://github.com/');
+    assert.throws(() => createReviewed({ applyPlan: approved.approval }), /exact approved GitHub repository/);
+    assert.deepEqual(applied, []);
     assert.deepEqual(pushes, []);
   });
 
