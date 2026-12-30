@@ -196,9 +196,14 @@ export function createRepositoryLocked(options: RepositoryOptions, ctx: Context)
   const path = options.path ? resolve(options.path) : undefined;
   const seedRemote = `https://github.com/${owner}/${name}.git`;
   const checkPushUrl = (configured: boolean): void => {
-    const config = configured ? [] : ['-c', `remote.origin.url=${seedRemote}`];
-    const result = ctx.run('git', ['-C', path!, ...config, 'remote', 'get-url', '--push', '--all', 'origin']);
-    if (result.code !== 0 || result.stdout.trim() !== seedRemote) {
+    // get-url requires a configured remote. Verbose listing also resolves a command-scope
+    // remote before it is written, including any insteadOf or pushInsteadOf rule.
+    const result = configured
+      ? ctx.run('git', ['-C', path!, 'remote', 'get-url', '--push', '--all', 'origin'])
+      : ctx.run('git', ['-C', path!, '-c', `remote.origin.url=${seedRemote}`, 'remote', '-v']);
+    const pushUrls = configured ? result.stdout.trim().split(/\r?\n/) : result.stdout.split(/\r?\n/)
+      .flatMap((line) => /^origin\t(.+) \(push\)$/.exec(line)?.[1] ?? []);
+    if (result.code !== 0 || pushUrls.length !== 1 || pushUrls[0] !== seedRemote) {
       fail('IdentityMismatch', 'the seed checkout does not resolve a single push URL at the exact approved GitHub repository.');
     }
   };
