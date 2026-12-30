@@ -1,0 +1,10 @@
+description: 'Private trading education and deterministic paper practice'
+visibility: private
+topics:
+  - 'typescript'
+  - 'education'
+  - 'gameengine'
+required_checks:
+  - context: 'verify'
+    integration_id: 15368
+auto_init: false
