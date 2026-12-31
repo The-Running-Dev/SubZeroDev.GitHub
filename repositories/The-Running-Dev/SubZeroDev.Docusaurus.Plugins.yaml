@@ -1,0 +1,10 @@
+description: 'Docusaurus plugin for runtime content'
+visibility: public
+topics:
+  - 'docusaurus'
+  - 'docusaurus-plugin'
+  - 'typescript'
+required_checks:
+  - context: 'ci / Result'
+auto_init: false
+publish: true
