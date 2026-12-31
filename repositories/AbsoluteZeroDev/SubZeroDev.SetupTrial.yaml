@@ -1,0 +1,6 @@
+description: 'Throwaway trial of setup-project'
+visibility: private
+required_checks:
+  - context: 'ci / Result'
+    integration_id: 15368
+auto_init: false
