@@ -284,9 +284,16 @@ function adoptFolder(options: ProjectOptions, ctx: Context, path: string, comman
   if (options.gitUserName) runNative(ctx.run, 'git', ['-C', path, 'config', 'user.name', options.gitUserName]);
   if (options.gitUserEmail) runNative(ctx.run, 'git', ['-C', path, 'config', 'user.email', options.gitUserEmail]);
 
-  if (language === 'node' && added.includes('package.json') && !existsSync(join(path, 'package-lock.json'))) writeLockfile(ctx, path);
+  const wroteLockfile = language === 'node' && added.includes('package.json') && !existsSync(join(path, 'package-lock.json'));
+  if (wroteLockfile) writeLockfile(ctx, path);
 
-  assertNoSecrets(ctx.run, path, options.allowSecrets);
+  try {
+    assertNoSecrets(ctx.run, path, options.allowSecrets);
+  } catch (error) {
+    // Taken back out, so the folder is as it was and the next run can start.
+    for (const relative of [...added, ...(wroteLockfile ? ['package-lock.json'] : [])]) rmSync(join(path, relative), { force: true });
+    throw error;
+  }
   if (ctx.run('git', ['-C', path, 'status', '--porcelain']).stdout.trim()) {
     createInitialCommit(ctx.run, path, hasCommits ? 'Add the project scaffold' : 'Initial commit');
     log.success('Committed on main');

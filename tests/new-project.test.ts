@@ -551,6 +551,7 @@ describe('createProject --adopt', () => {
     writeFileSync(join(project, 'notes.txt'), `token ghp_${'a'.repeat(36)}\n`);
     assert.throws(() => adopt(), (error: Error) => /notes\.txt: GitHub token/.test(error.message) && !error.message.includes('ghp_'));
     assert.equal(git(project, 'rev-list', '--all'), '');
+    assert.equal(existsSync(join(project, 'LICENSE')), false);
     adopt({ allowSecrets: ['notes.txt'] });
     assert.equal(git(project, 'status', '--porcelain'), '');
   });
