@@ -1,5 +1,6 @@
 import type { Log } from '../lib/log.ts';
 import type { Language } from '../lib/project.ts';
+import type { Visibility } from '../lib/repository-files.ts';
 import { csharpStarter } from './csharp.ts';
 import { goStarter } from './go.ts';
 import { javaStarter } from './java.ts';
@@ -9,6 +10,8 @@ import { rustStarter } from './rust.ts';
 export interface StarterOptions {
   // The project publishes from its release environment (new-project.ts --publish).
   publish?: boolean;
+  // Decides the licence a manifest names; public when left out.
+  visibility?: Visibility;
 }
 
 export type Starter = (log: Log, projectPath: string, projectName: string, options?: StarterOptions) => void;

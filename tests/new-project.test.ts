@@ -23,7 +23,8 @@ const publishEnv = { TF_VAR_state_passphrase: 'test-passphrase-0123', GITHUB_TOK
 const commonFiles = [
   '.env.example', '.gitattributes', '.gitignore', 'AGENTS.md', 'CLAUDE.md', 'README.md',
   'docs/architecture.md', 'docs/decisions/0001-initial-project-setup.md', 'src/.gitkeep', 'tests/.gitkeep',
-];
+  '.github/dependabot.yml', 'CHANGELOG.md', 'LICENSE', 'SECURITY.md',
+].sort();
 const starterFiles = [
   'package.json', 'tsconfig.json', 'eslint.config.js', 'src/index.ts', 'tests/index.test.ts',
   'Example.Project.slnx', 'global.json', 'Cargo.toml', 'pom.xml', 'go.mod',
@@ -81,6 +82,25 @@ describe('createProject --local-only', () => {
       assert.deepEqual(lines(git(project, 'ls-files', '--eol')).filter((line) => !/^i\/(lf|none)\s/.test(line)), []);
     });
   }
+
+  test('licenses a public project under MIT and a private one as proprietary', (t) => {
+    for (const [visibility, start, manifest] of [['public', 'MIT License', 'MIT'], ['private', 'Copyright (c)', 'UNLICENSED']] as const) {
+      const { create, project } = setup(t);
+      create({ language: 'node', visibility, localOnly: true, skipValidation: true });
+      assert.ok(read(join(project, 'LICENSE')).startsWith(start), visibility);
+      assert.equal((JSON.parse(read(join(project, 'package.json'))) as { license: string }).license, manifest);
+      assert.match(read(join(project, 'SECURITY.md')), visibility === 'private' ? /repository owner/ : /Security\*\* tab/);
+    }
+  });
+
+  test('gives a node project CI, Dependabot, a lockfile command and the check to require', (t) => {
+    const { create, project, ctx, commandCalls } = setup(t);
+    create({ language: 'node', localOnly: true, skipValidation: true });
+    assert.match(read(join(project, '.github/workflows/ci.yml')), /node-ci\.yml@v2/);
+    assert.match(read(join(project, '.github/dependabot.yml')), /package-ecosystem: npm/);
+    assert.match(JSON.stringify(commandCalls), /--package-lock-only/);
+    assert.match((ctx.log as unknown as { text(): string }).text(), /--required-check 'ci \/ Result@15368'/);
+  });
 
   test('with --publish tells how to publish it later with --publish', (t) => {
     const { create, ctx } = setup(t);
@@ -180,7 +200,7 @@ describe('createProject validation of the build and tests', () => {
     const { create, ctx, project, commandCalls } = setup(t);
     create({ language: 'node', localOnly: true });
     assert.match(ctx.log.text(), /Build and tests passed/);
-    assert.deepEqual(commandCalls.map((call) => call.command), ['npm run build', 'npm test']);
+    assert.deepEqual(commandCalls.map((call) => call.command), ['npm run build', 'npm test', 'npm install --package-lock-only --ignore-scripts']);
     assert.equal(lines(git(project, 'rev-list', '--all')).length, 1);
   });
 

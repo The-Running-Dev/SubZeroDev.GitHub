@@ -48,6 +48,7 @@ import {
   writeArchitecture, writeClaudeInstructions, writeEnvExample, writeGitattributes, writeGitignore, writeReadme,
 } from './lib/project.ts';
 import type { Commands, Language } from './lib/project.ts';
+import { writeRepositoryFiles } from './lib/repository-files.ts';
 import { defaultOwner } from './lib/publishing.ts';
 import { acquireRunLock, defaultMachine } from './lib/run-lock.ts';
 import type { Machine, RunLock } from './lib/run-lock.ts';
@@ -125,7 +126,8 @@ export function createProject(options: ProjectOptions, ctx: Context, machine: Ma
 }
 
 function scaffoldAndCreate(options: ProjectOptions, ctx: Context, path: string, commands: Commands | undefined): void {
-  const { name, language, client = 'both', localOnly = false, planOnly = false } = options;
+  const { name, language, client = 'both', localOnly = false, planOnly = false, visibility = 'public' } = options;
+  const requiredChecks = withDefaultChecks(options);
   const { log } = ctx;
 
   log.step(`Scaffolding ${name} (${language ?? 'language deferred'}) in ${path}`);
@@ -134,7 +136,8 @@ function scaffoldAndCreate(options: ProjectOptions, ctx: Context, path: string, 
   writeGitignore(path, language);
   writeGitattributes(path);
   writeEnvExample(path);
-  writeReadme(path, name, commands);
+  writeReadme(path, name, commands, visibility);
+  writeRepositoryFiles(path, visibility, language);
   writeArchitecture(path, name);
   writeAdr(path);
   if (client !== 'codex') writeClaudeInstructions(path, name, commands);
@@ -146,7 +149,7 @@ function scaffoldAndCreate(options: ProjectOptions, ctx: Context, path: string, 
   if (!language) {
     log.warn(`Implementation language deferred: no starter, no commands, and no build or test validation. Add it later with: node scripts/add-project-language.ts --path '${path}' --language <language>`);
   } else if (!options.skipLanguageStarter) {
-    runLanguageStarter(log, language, path, name, { publish: options.publish });
+    runLanguageStarter(log, language, path, name, { publish: options.publish, visibility });
   }
 
   if (commands && !options.skipValidation) {
@@ -157,6 +160,12 @@ function scaffoldAndCreate(options: ProjectOptions, ctx: Context, path: string, 
     }
   }
 
+  // CI installs from the lockfile and fails on a tree the install changed, so it is committed.
+  if (language === 'node' && !options.skipLanguageStarter
+    && !testProjectCommand(ctx.runCommand, log, path, ['npm', 'install', '--package-lock-only', '--ignore-scripts'])) {
+    log.warn('package-lock.json was not written. Run npm install and commit it before CI can pass.');
+  }
+
   // After the starter, so the graph has the code; before the commit, which .gitignore keeps graphify-out/ out of.
   buildCodeGraph(ctx.run, log, path, ctx.env, options.graphifyHook);
 
@@ -165,7 +174,7 @@ function scaffoldAndCreate(options: ProjectOptions, ctx: Context, path: string, 
   log.success('Initial commit created on main');
 
   if (localOnly) {
-    log.success(`${name} scaffolded at ${path}. Publish it later with: node scripts/new-repository.ts --name ${name}${options.owner && options.owner !== defaultOwner ? ` --owner ${options.owner}` : ''} --path '${path}'${options.publish ? ' --publish' : ''}`);
+    log.success(`${name} scaffolded at ${path}. Publish it later with: node scripts/new-repository.ts --name ${name}${options.owner && options.owner !== defaultOwner ? ` --owner ${options.owner}` : ''} --path '${path}'${options.publish ? ' --publish' : ''}${requiredChecks?.map((check) => ` --required-check '${check}'`).join('') ?? ''}${visibility === 'private' ? ' --visibility private' : ''}`);
     return;
   }
 
@@ -175,13 +184,22 @@ function scaffoldAndCreate(options: ProjectOptions, ctx: Context, path: string, 
     description: options.description,
     visibility: options.visibility,
     topics: options.topics,
-    requiredChecks: options.requiredChecks,
+    requiredChecks,
     path,
     planOnly,
     publish: options.publish,
   }, ctx);
 
   log.success(planOnly ? `Plan shown, nothing applied. ${name} stays scaffolded at ${path}.` : `${name} created and pushed from ${path}`);
+}
+
+// The check each starter's workflow reports, from GitHub Actions (integration 15368).
+const starterChecks: Partial<Record<Language, string>> = { node: 'ci / Result@15368', csharp: 'dotnet / Result@15368' };
+
+// Checks the caller names replace the default.
+function withDefaultChecks({ language, skipLanguageStarter, requiredChecks }: ProjectOptions): string[] | undefined {
+  const check = language && !skipLanguageStarter ? starterChecks[language] : undefined;
+  return requiredChecks?.length || !check ? requiredChecks : [check];
 }
 
 export const cliOptions = {

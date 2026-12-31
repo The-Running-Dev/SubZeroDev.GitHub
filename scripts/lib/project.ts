@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { starters } from '../starters/index.ts';
 import type { StarterOptions } from '../starters/index.ts';
 import { writeProjectFile } from './files.ts';
+import { licenseSummary } from './repository-files.ts';
+import type { Visibility } from './repository-files.ts';
 import type { Log } from './log.ts';
 import { findExecutable, formatCommand } from './process.ts';
 import type { CommandLine, CommandRunner, Runner } from './process.ts';
@@ -227,7 +229,7 @@ export function updateCommandsSection(
 }
 
 // Commands are omitted while the implementation language is undecided.
-export function writeReadme(projectPath: string, projectName: string, commands?: Commands): void {
+export function writeReadme(projectPath: string, projectName: string, commands?: Commands, visibility: Visibility = 'public'): void {
   writeProjectFile(projectPath, 'README.md', `# ${projectName}
 
 Brief description of what this project does and its main purpose.
@@ -273,7 +275,7 @@ See [AGENTS.md](AGENTS.md) and [CLAUDE.md](CLAUDE.md) for AI assistant guideline
 
 ## License
 
-[Add license information]`, { force: true });
+${licenseSummary(visibility)}`, { force: true });
 }
 
 export function writeArchitecture(projectPath: string, projectName: string, date = today()): void {
