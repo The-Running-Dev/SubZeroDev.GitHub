@@ -194,7 +194,7 @@ function scaffoldAndCreate(options: ProjectOptions, ctx: Context, path: string, 
 }
 
 // The check each starter's workflow reports, from GitHub Actions (integration 15368).
-const starterChecks: Partial<Record<Language, string>> = { node: 'ci / Result@15368', csharp: 'dotnet / Result@15368' };
+const starterChecks: Partial<Record<Language, string>> = { node: 'ci / Result@15368', csharp: 'dotnet / Result@15368', rust: 'ci / Result@15368' };
 
 // Checks the caller names replace the default.
 function withDefaultChecks({ language, skipLanguageStarter, requiredChecks }: ProjectOptions): string[] | undefined {

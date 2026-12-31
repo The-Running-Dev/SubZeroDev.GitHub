@@ -102,6 +102,13 @@ describe('createProject --local-only', () => {
     assert.match((ctx.log as unknown as { text(): string }).text(), /--required-check 'ci \/ Result@15368'/);
   });
 
+  test('gives a rust project the shared CI and its check', (t) => {
+    const { create, project, ctx } = setup(t);
+    create({ language: 'rust', localOnly: true, skipValidation: true });
+    assert.match(read(join(project, '.github/workflows/ci.yml')), /rust-ci\.yml@v2/);
+    assert.match((ctx.log as unknown as { text(): string }).text(), /--required-check 'ci \/ Result@15368'/);
+  });
+
   test('with --publish tells how to publish it later with --publish', (t) => {
     const { create, ctx } = setup(t);
     create({ language: 'csharp', localOnly: true, skipValidation: true, publish: true });

@@ -30,5 +30,22 @@ fn welcomes_the_named_project() {
     assert_eq!(${crate}::greeting("Example.Project"), "Welcome to Example.Project");
 }`);
 
+  write('.github/workflows/ci.yml', `# Rust from the shared library: build, test and Clippy on every push to main and pull request.
+# Branch protection requires ci / Result. Inputs: https://github.com/The-Running-Dev/GitHub-ActionTemplates/blob/main/docs/rust-ci.md
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions: {}
+
+jobs:
+  ci:
+    permissions:
+      contents: read
+    uses: The-Running-Dev/GitHub-ActionTemplates/.github/workflows/rust-ci.yml@v2`);
+
   log.success('Rust starter files written');
 }

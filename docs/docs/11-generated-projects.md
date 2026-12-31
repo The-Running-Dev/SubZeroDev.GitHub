@@ -131,6 +131,7 @@ Each of the other starters is the same small application: a greeting function, a
 | `Cargo.toml` | The package (`subzerodev-thing`), version `0.1.0`, edition 2024. |
 | `src/lib.rs`, `src/main.rs` | The greeting as a library function, and the binary that prints it. |
 | `tests/greeting.rs` | An integration test of the library (`subzerodev_thing::greeting`). |
+| `.github/workflows/ci.yml` | Calls the shared `rust-ci.yml`: release build, tests and Clippy. |
 
 ### Java
 

@@ -39,7 +39,7 @@ node scripts/new-project.ts --name SubZeroDev.Thing --language node --descriptio
 | `--description` | Empty | Repository description. |
 | `--visibility` | `public` | `public` or `private`. Private needs `--owner AbsoluteZeroDev`; otherwise it is refused with `PlanForbidden` before the project folder is created. `--local-only` skips this check, because nothing is created on GitHub. |
 | `--topics` | None | Topics. Repeat the option or separate values with commas. |
-| `--required-check` | The starter's CI result | `context` or `context@integration_id`. Repeatable. Without it, Node requires `ci / Result` and C# `dotnet / Result`, from GitHub Actions; naming any check replaces that default. |
+| `--required-check` | The starter's CI result | `context` or `context@integration_id`. Repeatable. Without it, Node and Rust require `ci / Result` and C# `dotnet / Result`, from GitHub Actions; naming any check replaces that default. |
 | `--client` | `both` | Which assistant instructions to write: `both`, `claude-code` (`CLAUDE.md`) or `codex` (`AGENTS.md`). |
 | `--git-user-name` | Global config | Commit author name, set in the new repository only. |
 | `--git-user-email` | Global config | Commit author email, set in the new repository only. |
