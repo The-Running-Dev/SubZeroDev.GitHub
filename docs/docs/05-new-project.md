@@ -33,7 +33,7 @@ node scripts/new-project.ts --name SubZeroDev.Thing --language node --descriptio
 `--adopt --path <folder>` turns an existing folder into the project:
 
 - Every file the folder has is kept. Only missing scaffold files are added, and the ones the folder already has with different content are listed.
-- Git and the `main` branch are initialized when absent. A folder with an `origin` remote is refused, as is one with commits that is not on `main` or has uncommitted changes.
+- Git and the `main` branch are initialized when absent. A folder with an `origin` remote is refused unless `--branch <name> --local-only` is given, which commits the missing files on that new branch for a pull request. A folder is also refused when it is one with commits that is not on `main` or has uncommitted changes.
 - No build or test runs.
 - Before committing, the files and the history of `main` are checked for secrets: environment, key, certificate, state and credential files, private keys, and GitHub, npm, AWS, Slack and `sk-` tokens. When one is found, nothing is committed or published and the files are listed. `--allow-secret <path>` passes one that is safe to publish. The check is not exhaustive.
 - When the folder keeps its own CI workflow, no check is required by default; name it with `--required-check`.

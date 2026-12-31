@@ -30,7 +30,8 @@
 // missing scaffold files are added, and the ones that differ are listed. Git and main are
 // initialized when absent, no build or test runs, and nothing is committed while a file
 // looks like a secret; --allow-secret <path> names one that is safe to publish. A folder with
-// an origin remote is refused.
+// an origin remote is refused unless --branch <name> and --local-only are given: the missing
+// files are then committed on that new branch, for a pull request.
 //
 // --local-only stops after step 3. --plan-only runs steps 1-3 and shows the OpenTofu plan
 // without applying it; the scaffold stays on disk, and new-repository.ts --path can
@@ -97,6 +98,8 @@ export interface ProjectOptions {
   publish?: boolean;
   // Start from the folder at path: keep its files, add only what is missing.
   adopt?: boolean;
+  // With adopt, on a repository that has an origin: add the missing files on this new branch.
+  branch?: string;
   // Files the caller has checked that only look like secrets.
   allowSecrets?: string[];
 }
@@ -113,6 +116,7 @@ export function createProject(options: ProjectOptions, ctx: Context, machine: Ma
   if (options.graphifyHook) assertCommandAvailable('graphify', 'Install Graphify, or leave out --graphify-hook.', ctx.env);
 
   const path = resolve(options.path ?? join(dirname(root), name));
+  if (options.branch && !(options.adopt && localOnly)) throw new Error('--branch goes with --adopt and --local-only.');
   if (options.adopt) assertAdoptable(ctx.run, path, options);
   else if (existsSync(path)) throw new Error(`${path} already exists. Choose another --path, pass --adopt to keep its files, or publish it with new-repository.ts --path.`);
 
@@ -144,6 +148,11 @@ function scaffoldAndCreate(options: ProjectOptions, ctx: Context, path: string, 
   const { name, localOnly = false, planOnly = false, visibility = 'public' } = options;
   const { log } = ctx;
   const requiredChecks = options.adopt ? adoptFolder(options, ctx, path, commands) : scaffoldFolder(options, ctx, path, commands);
+
+  if (options.branch) {
+    log.success(`Push ${options.branch} and open a pull request.`);
+    return;
+  }
 
   if (localOnly) {
     log.success(`${name} scaffolded at ${path}. Publish it later with: node scripts/new-repository.ts --name ${name}${options.owner && options.owner !== defaultOwner ? ` --owner ${options.owner}` : ''} --path '${path}'${options.publish ? ' --publish' : ''}${requiredChecks?.map((check) => ` --required-check '${check}'`).join('') ?? ''}${visibility === 'private' ? ' --visibility private' : ''}`);
@@ -231,9 +240,11 @@ function assertAdoptable(run: Context['run'], path: string, options: ProjectOpti
     const { name } = JSON.parse(readFileSync(join(path, 'package.json'), 'utf8')) as { name?: string };
     if (!name?.startsWith(`${npmScope}/`)) throw new Error(`${path}/package.json is named ${name ?? '(nothing)'}; a published package is named ${npmScope}/<name>. Rename it, then run again.`);
   }
+  const origin = existsSync(join(path, '.git')) && run('git', ['-C', path, 'remote', 'get-url', 'origin']).code === 0;
+  if (options.branch && !origin) throw new Error(`--branch is for a repository with an origin remote; ${path} has none.`);
   if (!existsSync(join(path, '.git'))) return;
-  if (run('git', ['-C', path, 'remote', 'get-url', 'origin']).code === 0) {
-    throw new Error(`${path} already has an origin remote. Manage that repository with adopt:prepare and adopt:apply.`);
+  if (origin && !options.branch) {
+    throw new Error(`${path} already has an origin remote. Manage that repository with adopt:prepare and adopt:apply, and add missing files with --branch.`);
   }
   if (run('git', ['-C', path, 'rev-parse', '--verify', '--quiet', 'HEAD']).code !== 0) return;
   const branch = run('git', ['-C', path, 'branch', '--show-current']).stdout.trim();
@@ -249,6 +260,8 @@ function adoptFolder(options: ProjectOptions, ctx: Context, path: string, comman
   const { name, language } = options;
   const { log } = ctx;
   log.step(`Adopting ${path} as ${name} (${language ?? 'language deferred'})`);
+  // main is published and protected, so the files go on a branch for a pull request.
+  if (options.branch) runNative(ctx.run, 'git', ['-C', path, 'switch', '--quiet', '-c', options.branch]);
 
   const added: string[] = [];
   const kept: string[] = [];
@@ -288,7 +301,8 @@ function adoptFolder(options: ProjectOptions, ctx: Context, path: string, comman
   if (wroteLockfile) writeLockfile(ctx, path);
 
   try {
-    assertNoSecrets(ctx.run, path, options.allowSecrets);
+    // With --branch the history is already published, and the commit holds only scaffold files.
+    if (!options.branch) assertNoSecrets(ctx.run, path, options.allowSecrets);
   } catch (error) {
     // Taken back out, so the folder is as it was and the next run can start.
     for (const relative of [...added, ...(wroteLockfile ? ['package-lock.json'] : [])]) rmSync(join(path, relative), { force: true });
@@ -296,7 +310,7 @@ function adoptFolder(options: ProjectOptions, ctx: Context, path: string, comman
   }
   if (ctx.run('git', ['-C', path, 'status', '--porcelain']).stdout.trim()) {
     createInitialCommit(ctx.run, path, hasCommits ? 'Add the project scaffold' : 'Initial commit');
-    log.success('Committed on main');
+    log.success(`Committed on ${options.branch ?? 'main'}`);
   }
 
   // A kept workflow may never report the default check, and the ruleset would then block every merge.
@@ -338,6 +352,7 @@ export const cliOptions = {
   'plan-only': { type: 'boolean' },
   publish: { type: 'boolean' },
   adopt: { type: 'boolean' },
+  branch: { type: 'string' },
   'allow-secret': { type: 'string', multiple: true },
 } as const;
 
@@ -362,6 +377,7 @@ export function run(args: string[], ctx: Context = defaultContext()): void {
     planOnly: values['plan-only'],
     publish: values.publish,
     adopt: values.adopt,
+    branch: values.branch,
     allowSecrets: values['allow-secret'],
   }, ctx);
 }

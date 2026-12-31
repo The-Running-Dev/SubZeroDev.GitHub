@@ -91,7 +91,7 @@ export interface RepositoryOptions {
 
 // Callers such as AgentKit's /setup-project ask for this before relying on --target-scoped,
 // and for owners before passing --owner.
-export const capabilities = { targetScoped: true, owners, npmPublish: true, adoptFolder: true };
+export const capabilities = { targetScoped: true, owners, npmPublish: true, adoptFolder: true, adoptBranch: true };
 
 // GitHub Free answers 403 for a ruleset on a private repository of a user account, so the
 // Main ruleset would fail after the repository exists. Checked before the run lock.

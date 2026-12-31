@@ -567,6 +567,18 @@ describe('createProject --adopt', () => {
     assert.throws(() => adopt(), /server\.pem: key or certificate file/);
   });
 
+  test('with --branch adds the missing files of a published repository on that branch', (t) => {
+    const { adopt, project } = adopting(t);
+    createGitRepository(project);
+    git(project, 'add', 'README.md');
+    git(project, 'commit', '--quiet', '-m', 'First');
+    git(project, 'remote', 'add', 'origin', 'https://example.invalid/a.git');
+    adopt({ branch: 'add-scaffold' });
+    assert.equal(git(project, 'branch', '--show-current'), 'add-scaffold');
+    assert.equal(git(project, 'status', '--porcelain'), '');
+    assert.deepEqual(lines(git(project, 'ls-tree', '--name-only', 'main')), ['README.md']);
+  });
+
   test('refuses a folder that already has an origin before writing anything', (t) => {
     const { adopt, project } = adopting(t);
     createGitRepository(project);
