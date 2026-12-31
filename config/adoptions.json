@@ -142,6 +142,21 @@
     },
     {
       "owner": "The-Running-Dev",
+      "name": "SubZeroDev.Docusaurus.Plugins",
+      "id": 1519262286,
+      "main_ruleset_id": 30965006,
+      "previous_ruleset_ids": [],
+      "checks": [
+        {
+          "context": "ci / Result"
+        }
+      ],
+      "pins": {},
+      "reductions": [],
+      "initialise_main": false
+    },
+    {
+      "owner": "The-Running-Dev",
       "name": "SubZeroDev.Edge",
       "id": 1456780748,
       "main_ruleset_id": null,
