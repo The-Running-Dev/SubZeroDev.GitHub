@@ -444,6 +444,25 @@ describe('createProject end to end, with GitHub stood in for', () => {
     assert.match(output, /Repository: +Example\.Project\n +Workflow file: +dotnet\.yml\n +Environment: +release/);
   });
 
+  test('with --publish a Node project publishes an @absolutezerodev package to both registries', (t) => {
+    const { create, ctx, project } = publishing(t);
+    create({ language: 'node', skipValidation: true, publish: true });
+    const manifest = JSON.parse(read(join(project, 'package.json')));
+    assert.equal(manifest.name, '@absolutezerodev/example-project');
+    assert.deepEqual(manifest.publishConfig, { access: 'public' });
+    assert.equal(manifest.repository.url, `git+https://github.com/The-Running-Dev/${name}.git`);
+    const workflow = read(join(project, '.github', 'workflows', 'release.yml'));
+    assert.match(workflow, /npm-package\.yml@v2$/m);
+    assert.match(workflow, /^ {6}environment: release$/m);
+    assert.match(workflow, /^ {6}github-packages: true$/m);
+    assert.match(workflow, /GITHUB_PACKAGES_TOKEN: \$\{\{ secrets\.GITHUB_PACKAGES_TOKEN \}\}/);
+    const text = (ctx.log as unknown as { text(): string }).text();
+    assert.match(text, /npm publish/);
+    assert.match(text, /Workflow file: +release\.yml/);
+    assert.match(text, /gh secret set GITHUB_PACKAGES_TOKEN/);
+    assert.doesNotMatch(text, /nuget\.org/);
+  });
+
   test('without --publish prints no nuget.org policy', (t) => {
     const { create, ctx, root } = publishing(t);
     create({ language: 'csharp', skipValidation: true });

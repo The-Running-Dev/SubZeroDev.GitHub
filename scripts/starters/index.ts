@@ -1,3 +1,4 @@
+import type { Owner } from '../lib/owners.ts';
 import type { Log } from '../lib/log.ts';
 import type { Language } from '../lib/project.ts';
 import type { Visibility } from '../lib/repository-files.ts';
@@ -12,6 +13,8 @@ export interface StarterOptions {
   publish?: boolean;
   // Decides the licence a manifest names; public when left out.
   visibility?: Visibility;
+  // The owner the repository is created under, which a published package names.
+  owner?: Owner;
 }
 
 export type Starter = (log: Log, projectPath: string, projectName: string, options?: StarterOptions) => void;

@@ -17,9 +17,10 @@
 // written without any commands, and no starter or validation runs. Add the language
 // later with add-project-language.ts.
 //
-// --publish creates the repository with its release environment, has the C# starter's
-// workflow publish to nuget.org through trusted publishing, and prints the nuget.org policy
-// to add by hand.
+// --publish creates the repository with its release environment and prints what to do by
+// hand. The C# starter's workflow publishes to nuget.org through trusted publishing; the
+// Node starter names the package @absolutezerodev/<name> and adds release.yml, which
+// publishes it to npmjs.com and GitHub Packages from a v* tag.
 //
 // --owner creates the repository under The-Running-Dev (the default) or AbsoluteZeroDev.
 // --visibility private under The-Running-Dev is refused (PlanForbidden) before anything is
@@ -83,7 +84,7 @@ export interface ProjectOptions {
   localOnly?: boolean;
   // Scaffold and commit, then show the GitHub plan without applying it.
   planOnly?: boolean;
-  // Publish from a release environment: nuget.org trusted publishing for the C# starter.
+  // Publish from a release environment: nuget.org for C#, npmjs and GitHub Packages for Node.
   publish?: boolean;
 }
 
@@ -149,7 +150,7 @@ function scaffoldAndCreate(options: ProjectOptions, ctx: Context, path: string, 
   if (!language) {
     log.warn(`Implementation language deferred: no starter, no commands, and no build or test validation. Add it later with: node scripts/add-project-language.ts --path '${path}' --language <language>`);
   } else if (!options.skipLanguageStarter) {
-    runLanguageStarter(log, language, path, name, { publish: options.publish, visibility });
+    runLanguageStarter(log, language, path, name, { publish: options.publish, visibility, owner: options.owner });
   }
 
   if (commands && !options.skipValidation) {
