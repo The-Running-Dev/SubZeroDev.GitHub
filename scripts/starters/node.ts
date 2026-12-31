@@ -2,7 +2,7 @@
 
 import { writeProjectFile } from '../lib/files.ts';
 import type { Log } from '../lib/log.ts';
-import { defaultOwner, npmScope, npmWorkflowFile, unscopedPackageName } from '../lib/publishing.ts';
+import { defaultOwner, npmWorkflowFile, publishedPackageName, unscopedPackageName } from '../lib/publishing.ts';
 import type { StarterOptions } from './index.ts';
 import { npmDevDependencies } from './versions.ts';
 
@@ -11,7 +11,7 @@ export function nodeStarter(log: Log, projectPath: string, projectName: string, 
   log.step('Setting up Node.js starter files');
 
   const { publish = false, visibility = 'public', owner = defaultOwner } = options;
-  const packageName = publish ? `${npmScope}/${unscopedPackageName(projectName)}` : unscopedPackageName(projectName);
+  const packageName = publish ? publishedPackageName(projectName) : unscopedPackageName(projectName);
   write('package.json', JSON.stringify({
     name: packageName,
     version: '0.1.0',

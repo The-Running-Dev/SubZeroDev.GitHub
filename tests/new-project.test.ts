@@ -8,6 +8,7 @@ import { hostname } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, test } from 'node:test';
 import type { TestContext } from 'node:test';
+import { publishedPackageName } from '../scripts/lib/publishing.ts';
 import { findExecutable, formatCommand } from '../scripts/lib/process.ts';
 import { languageCommands, languages } from '../scripts/lib/project.ts';
 import type { Language } from '../scripts/lib/project.ts';
@@ -461,6 +462,14 @@ describe('createProject end to end, with GitHub stood in for', () => {
     assert.match(text, /Workflow file: +release\.yml/);
     assert.match(text, /gh secret set GITHUB_PACKAGES_TOKEN/);
     assert.doesNotMatch(text, /nuget\.org/);
+  });
+
+  test('a published package leaves out "SubZeroDev." and hyphenates the words', () => {
+    const names = {
+      'SubZeroDev.Plugins.GitHub': 'plugins-github', 'SubZeroDev.ServiceContract': 'service-contract',
+      'SubZeroDev.MCPServer': 'mcp-server', 'Example.Project': 'example-project',
+    };
+    for (const [project, expected] of Object.entries(names)) assert.equal(publishedPackageName(project), `@absolutezerodev/${expected}`);
   });
 
   test('without --publish prints no nuget.org policy', (t) => {

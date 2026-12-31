@@ -19,7 +19,7 @@
 //
 // --publish creates the repository with its release environment and prints what to do by
 // hand. The C# starter's workflow publishes to nuget.org through trusted publishing; the
-// Node starter names the package @absolutezerodev/<name> and adds release.yml, which
+// Node starter names the package @absolutezerodev/<name without "SubZeroDev.", hyphenated> and adds release.yml, which
 // publishes it to npmjs.com and GitHub Packages from a v* tag.
 //
 // --owner creates the repository under The-Running-Dev (the default) or AbsoluteZeroDev.

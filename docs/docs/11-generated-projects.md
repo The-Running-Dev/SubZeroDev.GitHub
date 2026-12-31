@@ -93,7 +93,7 @@ SubZeroDev.Thing/
 | `src/greeting.ts`, `src/index.ts` | A greeting function and an entry point that prints it. |
 | `tests/index.test.ts` | A `node:test` test of the greeting. |
 | `.github/workflows/ci.yml` | Calls the shared `node-ci.yml`: build, lint and test on Node.js 22 and 24. |
-| `.github/workflows/release.yml` | Only with `--publish`: calls the shared `npm-package.yml`, so a `v*` tag publishes one tarball to npmjs.com and GitHub Packages from the `release` environment. The package is then named `@absolutezerodev/<name>`, with `publishConfig.access` `public` on a public repository. |
+| `.github/workflows/release.yml` | Only with `--publish`: calls the shared `npm-package.yml`, so a `v*` tag publishes one tarball to npmjs.com and GitHub Packages from the `release` environment. The package is then named `@absolutezerodev/` plus the project name without `SubZeroDev.`, lowercase with hyphens between words (`SubZeroDev.ServiceContract` is `service-contract`), with `publishConfig.access` `public` on a public repository. |
 
 | Script | Command |
 | --- | --- |

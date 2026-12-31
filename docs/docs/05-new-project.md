@@ -58,7 +58,7 @@ node scripts/new-project.ts --name SubZeroDev.Thing --language node --descriptio
 | `--graphify-hook` | Off | Also install Graphify's rebuild hooks. Requires Graphify on `PATH`. |
 | `--adopt` | Off | Start from the existing folder at `--path`. See [Adopt a folder](#adopt-a-folder). |
 | `--allow-secret` | None | With `--adopt`, a file that looks like a secret but is safe to publish. Repeatable. |
-| `--publish` | Off | Set up publishing: the repository gets the `release` environment, C# publishes to nuget.org, and Node publishes `@absolutezerodev/<name>` to npmjs.com and GitHub Packages. See [Publish to nuget.org](06-new-repository.md#publish-to-nugetorg) and [Publish to npm](06-new-repository.md#publish-to-npm). |
+| `--publish` | Off | Set up publishing: the repository gets the `release` environment, C# publishes to nuget.org, and Node publishes `@absolutezerodev/<package>` to npmjs.com and GitHub Packages. See [Publish to nuget.org](06-new-repository.md#publish-to-nugetorg) and [Publish to npm](06-new-repository.md#publish-to-npm). |
 | `--local-only` | Off | Scaffold and commit, but do not create the GitHub repository. |
 | `--plan-only` | Off | Scaffold and commit, then show the GitHub plan without applying it. |
 

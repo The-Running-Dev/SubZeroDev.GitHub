@@ -28,6 +28,16 @@ export const npmScope = '@absolutezerodev';
 // The caller workflow the Node starter writes; an npmjs trusted publisher names this file.
 export const npmWorkflowFile = 'release.yml';
 
+// A published package leaves out "SubZeroDev." and hyphenates the words:
+// SubZeroDev.ServiceContract is service-contract, SubZeroDev.Plugins.GitHub is plugins-github.
+export function publishedPackageName(name: string): string {
+  const words = name.replace(/^SubZeroDev\./i, '')
+    .replace(/GitHub/g, 'Github')
+    .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
+    .replace(/([A-Z]+)([A-Z][a-z])/g, '$1-$2');
+  return `${npmScope}/${unscopedPackageName(words).replace(/-+/g, '-').replace(/^-|-$/g, '')}`;
+}
+
 export function unscopedPackageName(name: string): string {
   return name.replace(/[^a-zA-Z0-9]/g, '-').toLowerCase();
 }
