@@ -208,14 +208,19 @@ describe('createProject validation of the build and tests', () => {
     const { create, ctx, project, commandCalls } = setup(t);
     create({ language: 'node', localOnly: true });
     assert.match(ctx.log.text(), /Build and tests passed/);
-    assert.deepEqual(commandCalls.map((call) => call.command), ['npm run build', 'npm test', 'npm install --package-lock-only --ignore-scripts']);
+    const commands = commandCalls.map((call) => call.command);
+    const lockfile = commands[0].match(/^npm install --package-lock-only --ignore-scripts --before=(\S+)$/);
+    assert.ok(lockfile, commands[0]);
+    const days = (Date.now() - Date.parse(lockfile[1])) / 86_400_000;
+    assert.ok(days >= 3 && days < 3.01, `${days} days`);
+    assert.deepEqual(commands.slice(1), ['npm ci', 'npm run build', 'npm test']);
     assert.equal(lines(git(project, 'rev-list', '--all')).length, 1);
   });
 
   test('warns, and still commits, when the build fails', (t) => {
     const { create, ctx, project } = setup(t, { exitCodes: { 'npm run build': 1 } });
     create({ language: 'node', localOnly: true });
-    assert.match(ctx.log.text(), /Build or tests did not pass/);
+    assert.match(ctx.log.text(), /The install, build or tests did not pass/);
     assert.doesNotMatch(ctx.log.text(), /Build and tests passed/);
     assert.equal(lines(git(project, 'rev-list', '--all')).length, 1);
     assert.equal(git(project, 'status', '--porcelain'), '');

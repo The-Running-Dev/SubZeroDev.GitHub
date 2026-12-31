@@ -50,7 +50,7 @@ import { defaultContext } from './lib/context.ts';
 import { choiceOption, listOption, parseOptions, requiredOption } from './lib/options.ts';
 import { definitionPath, ownerOption, owners } from './lib/owners.ts';
 import type { Owner } from './lib/owners.ts';
-import { formatCommand } from './lib/process.ts';
+import type { CommandLine } from './lib/process.ts';
 import {
   assertCommandAvailable, assertName, buildCodeGraph, createInitialCommit, createProjectStructure, initializeProjectGit,
   languageCommands, languages, runLanguageStarter, runNative, testProjectCommand, writeAdr, writeAgentsInstructions,
@@ -197,9 +197,14 @@ function writeScaffold(options: ProjectOptions, ctx: Context, folder: string, co
   }
 }
 
+// Dependabot waits this long after a release before it uses it, unless the configuration says
+// otherwise. A lockfile that pins anything newer stops its first npm update.
+const dependabotCooldownDays = 3;
+
 // CI installs from the lockfile and fails on a tree the install changed, so it is committed.
 function writeLockfile(ctx: Context, path: string): void {
-  if (!testProjectCommand(ctx.runCommand, ctx.log, path, ['npm', 'install', '--package-lock-only', '--ignore-scripts'])) {
+  const before = new Date(Date.now() - dependabotCooldownDays * 24 * 60 * 60 * 1000).toISOString();
+  if (!testProjectCommand(ctx.runCommand, ctx.log, path, ['npm', 'install', '--package-lock-only', '--ignore-scripts', `--before=${before}`])) {
     ctx.log.warn('package-lock.json was not written. Run npm install and commit it before CI can pass.');
   }
 }
@@ -214,15 +219,17 @@ function scaffoldFolder(options: ProjectOptions, ctx: Context, path: string, com
   initializeProjectGit(ctx.run, log, path, options.gitUserName, options.gitUserEmail);
   writeScaffold(options, ctx, path, commands);
 
+  // Before the build, which installs exactly what the lockfile pins.
+  if (language === 'node' && !options.skipLanguageStarter) writeLockfile(ctx, path);
+
   if (commands && !options.skipValidation) {
-    if (testProjectCommand(ctx.runCommand, log, path, commands.build) && testProjectCommand(ctx.runCommand, log, path, commands.test)) {
+    const install: CommandLine = language === 'node' ? ['npm', 'ci'] : commands.install;
+    if ([install, commands.build, commands.test].every((command) => testProjectCommand(ctx.runCommand, log, path, command))) {
       log.success('Build and tests passed');
     } else {
-      log.warn(`Build or tests did not pass. Dependencies may not be installed yet: ${formatCommand(commands.install)}`);
+      log.warn('The install, build or tests did not pass.');
     }
   }
-
-  if (language === 'node' && !options.skipLanguageStarter) writeLockfile(ctx, path);
 
   // After the starter, so the graph has the code; before the commit, which .gitignore keeps graphify-out/ out of.
   buildCodeGraph(ctx.run, log, path, ctx.env, options.graphifyHook);

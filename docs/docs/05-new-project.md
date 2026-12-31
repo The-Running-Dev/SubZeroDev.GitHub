@@ -21,7 +21,7 @@ node scripts/new-project.ts --name SubZeroDev.Thing --language node --descriptio
 2. **Writes the common files.** These are the same for every language; see [Generated projects](11-generated-projects.md).
 3. **Initializes Git** on a `main` branch, with the optional commit identity for this repository only.
 4. **Runs the language starter**, unless `--skip-language-starter` is given.
-5. **Validates.** It runs the language's build and test commands. A failure is reported as a warning, with the install command to try, and does not stop the run. For Node it then writes `package-lock.json` with `npm install --package-lock-only --ignore-scripts`, which CI installs from.
+5. **Validates.** It installs the dependencies, then runs the language's build and test commands. A failure is reported as a warning and does not stop the run. For Node it first writes `package-lock.json` with `npm install --package-lock-only --ignore-scripts`, which CI installs from, and installs from it with `npm ci`. The lockfile takes only releases at least three days old (`--before`), because Dependabot waits that long before it uses one and cannot update a lockfile that pins something newer.
 6. **Builds the code graph** with `graphify update .` when Graphify is on `PATH`, and with `--graphify-hook` installs its rebuild hooks; see [Code graph](#code-graph).
 7. **Commits** everything as `Initial project scaffold` on `main`.
 8. **Publishes.** It calls `new-repository.ts` with `--path` set to the project folder. That creates the repository empty, pushes `main`, and switches the `Main` ruleset on.
