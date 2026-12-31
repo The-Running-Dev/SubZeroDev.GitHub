@@ -15,9 +15,13 @@ SubZeroDev.Thing/
 ├── .gitattributes
 ├── .gitignore
 ├── .github/
+│   └── dependabot.yml
 ├── AGENTS.md
+├── CHANGELOG.md
 ├── CLAUDE.md
+├── LICENSE
 ├── README.md
+├── SECURITY.md
 ├── docs/
 │   ├── architecture.md
 │   └── decisions/
@@ -35,6 +39,10 @@ SubZeroDev.Thing/
 | `AGENTS.md` | The same working agreement for Codex and other agents, with an `Essential Commands` section and the same code map. Left out with `--client claude-code`. |
 | `docs/architecture.md` | An architecture template dated the day it was generated. |
 | `docs/decisions/0001-initial-project-setup.md` | The first architecture decision record, marked `Accepted`. |
+| `LICENSE` | MIT for a public project, all rights reserved for a private one, held by Ben Richards. |
+| `SECURITY.md` | How to report a vulnerability. |
+| `CHANGELOG.md` | An `Unreleased` section. |
+| `.github/dependabot.yml` | Weekly updates for GitHub Actions and the language's packages. |
 | `.gitignore` | Secrets, IDE files, dependencies, build outputs, logs, caches and `graphify-out/`, followed by the language's own lines. |
 | `.gitattributes` | `* text=auto eol=lf` |
 | `.env.example` | A template for local environment variables. `.env` itself is ignored. |
@@ -84,6 +92,8 @@ SubZeroDev.Thing/
 | `.prettierrc.json` | Prettier settings. |
 | `src/greeting.ts`, `src/index.ts` | A greeting function and an entry point that prints it. |
 | `tests/index.test.ts` | A `node:test` test of the greeting. |
+| `.github/workflows/ci.yml` | Calls the shared `node-ci.yml`: build, lint and test on Node.js 22 and 24. |
+| `.github/workflows/release.yml` | Only with `--publish`: calls the shared `npm-package.yml`, so a `v*` tag publishes one tarball to npmjs.com and GitHub Packages from the `release` environment. The package is then named `@absolutezerodev/<name>`, with `publishConfig.access` `public` on a public repository. |
 
 | Script | Command |
 | --- | --- |
@@ -122,6 +132,7 @@ Each of the other starters is the same small application: a greeting function, a
 | `Cargo.toml` | The package (`subzerodev-thing`), version `0.1.0`, edition 2024. |
 | `src/lib.rs`, `src/main.rs` | The greeting as a library function, and the binary that prints it. |
 | `tests/greeting.rs` | An integration test of the library (`subzerodev_thing::greeting`). |
+| `.github/workflows/ci.yml` | Calls the shared `rust-ci.yml`: release build, tests and Clippy. |
 
 ### Java
 

@@ -23,7 +23,8 @@ const publishEnv = { TF_VAR_state_passphrase: 'test-passphrase-0123', GITHUB_TOK
 const commonFiles = [
   '.env.example', '.gitattributes', '.gitignore', 'AGENTS.md', 'CLAUDE.md', 'README.md',
   'docs/architecture.md', 'docs/decisions/0001-initial-project-setup.md', 'src/.gitkeep', 'tests/.gitkeep',
-];
+  '.github/dependabot.yml', 'CHANGELOG.md', 'LICENSE', 'SECURITY.md',
+].sort();
 const starterFiles = [
   'package.json', 'tsconfig.json', 'eslint.config.js', 'src/index.ts', 'tests/index.test.ts',
   'Example.Project.slnx', 'global.json', 'Cargo.toml', 'pom.xml', 'go.mod',
@@ -81,6 +82,32 @@ describe('createProject --local-only', () => {
       assert.deepEqual(lines(git(project, 'ls-files', '--eol')).filter((line) => !/^i\/(lf|none)\s/.test(line)), []);
     });
   }
+
+  test('licenses a public project under MIT and a private one as proprietary', (t) => {
+    for (const [visibility, start, manifest] of [['public', 'MIT License', 'MIT'], ['private', 'Copyright (c)', 'UNLICENSED']] as const) {
+      const { create, project } = setup(t);
+      create({ language: 'node', visibility, localOnly: true, skipValidation: true });
+      assert.ok(read(join(project, 'LICENSE')).startsWith(start), visibility);
+      assert.equal((JSON.parse(read(join(project, 'package.json'))) as { license: string }).license, manifest);
+      assert.match(read(join(project, 'SECURITY.md')), visibility === 'private' ? /repository owner/ : /Security\*\* tab/);
+    }
+  });
+
+  test('gives a node project CI, Dependabot, a lockfile command and the check to require', (t) => {
+    const { create, project, ctx, commandCalls } = setup(t);
+    create({ language: 'node', localOnly: true, skipValidation: true });
+    assert.match(read(join(project, '.github/workflows/ci.yml')), /node-ci\.yml@v2/);
+    assert.match(read(join(project, '.github/dependabot.yml')), /package-ecosystem: npm/);
+    assert.match(JSON.stringify(commandCalls), /--package-lock-only/);
+    assert.match((ctx.log as unknown as { text(): string }).text(), /--required-check 'ci \/ Result@15368'/);
+  });
+
+  test('gives a rust project the shared CI and its check', (t) => {
+    const { create, project, ctx } = setup(t);
+    create({ language: 'rust', localOnly: true, skipValidation: true });
+    assert.match(read(join(project, '.github/workflows/ci.yml')), /rust-ci\.yml@v2/);
+    assert.match((ctx.log as unknown as { text(): string }).text(), /--required-check 'ci \/ Result@15368'/);
+  });
 
   test('with --publish tells how to publish it later with --publish', (t) => {
     const { create, ctx } = setup(t);
@@ -180,7 +207,7 @@ describe('createProject validation of the build and tests', () => {
     const { create, ctx, project, commandCalls } = setup(t);
     create({ language: 'node', localOnly: true });
     assert.match(ctx.log.text(), /Build and tests passed/);
-    assert.deepEqual(commandCalls.map((call) => call.command), ['npm run build', 'npm test']);
+    assert.deepEqual(commandCalls.map((call) => call.command), ['npm run build', 'npm test', 'npm install --package-lock-only --ignore-scripts']);
     assert.equal(lines(git(project, 'rev-list', '--all')).length, 1);
   });
 
@@ -417,6 +444,25 @@ describe('createProject end to end, with GitHub stood in for', () => {
     assert.match(output, /Repository: +Example\.Project\n +Workflow file: +dotnet\.yml\n +Environment: +release/);
   });
 
+  test('with --publish a Node project publishes an @absolutezerodev package to both registries', (t) => {
+    const { create, ctx, project } = publishing(t);
+    create({ language: 'node', skipValidation: true, publish: true });
+    const manifest = JSON.parse(read(join(project, 'package.json')));
+    assert.equal(manifest.name, '@absolutezerodev/example-project');
+    assert.deepEqual(manifest.publishConfig, { access: 'public' });
+    assert.equal(manifest.repository.url, `git+https://github.com/The-Running-Dev/${name}.git`);
+    const workflow = read(join(project, '.github', 'workflows', 'release.yml'));
+    assert.match(workflow, /npm-package\.yml@v2$/m);
+    assert.match(workflow, /^ {6}environment: release$/m);
+    assert.match(workflow, /^ {6}github-packages: true$/m);
+    assert.match(workflow, /GITHUB_PACKAGES_TOKEN: \$\{\{ secrets\.GITHUB_PACKAGES_TOKEN \}\}/);
+    const text = (ctx.log as unknown as { text(): string }).text();
+    assert.match(text, /npm publish/);
+    assert.match(text, /Workflow file: +release\.yml/);
+    assert.match(text, /gh secret set GITHUB_PACKAGES_TOKEN/);
+    assert.doesNotMatch(text, /nuget\.org/);
+  });
+
   test('without --publish prints no nuget.org policy', (t) => {
     const { create, ctx, root } = publishing(t);
     create({ language: 'csharp', skipValidation: true });
@@ -476,5 +522,56 @@ describe('createProject end to end, with GitHub stood in for', () => {
     assert.equal(lines(git(project, 'rev-list', '--all')).length, 1);
     assert.equal(git(project, 'remote'), '');
     assert.equal(git(remote, 'for-each-ref', 'refs/heads'), '');
+  });
+});
+
+describe('createProject --adopt', () => {
+  const adopting = (t: TestContext) => {
+    const context = setup(t);
+    mkdirSync(context.project, { recursive: true });
+    writeFileSync(join(context.project, 'README.md'), 'My notes\n');
+    const adopt = (options: Partial<ProjectOptions> = {}) => context.create({ adopt: true, localOnly: true, ...options });
+    return { ...context, adopt };
+  };
+
+  test('keeps the files it finds, adds the missing ones and lists the difference', (t) => {
+    const { adopt, project, ctx, commandCalls } = adopting(t);
+    adopt({ language: 'rust' });
+    assert.equal(read(join(project, 'README.md')), 'My notes\n');
+    assert.ok(existsSync(join(project, 'LICENSE')));
+    assert.ok(existsSync(join(project, '.github', 'workflows', 'ci.yml')));
+    assert.match((ctx.log as unknown as { text(): string }).text(), /Kept as they were[\s\S]*README\.md/);
+    assert.equal(git(project, 'branch', '--show-current'), 'main');
+    assert.equal(git(project, 'status', '--porcelain'), '');
+    assert.equal(commandCalls.length, 0);
+  });
+
+  test('commits nothing while a file looks like a secret, until it is allowed', (t) => {
+    const { adopt, project } = adopting(t);
+    writeFileSync(join(project, 'notes.txt'), `token ghp_${'a'.repeat(36)}\n`);
+    assert.throws(() => adopt(), (error: Error) => /notes\.txt: GitHub token/.test(error.message) && !error.message.includes('ghp_'));
+    assert.equal(git(project, 'rev-list', '--all'), '');
+    assert.equal(existsSync(join(project, 'LICENSE')), false);
+    adopt({ allowSecrets: ['notes.txt'] });
+    assert.equal(git(project, 'status', '--porcelain'), '');
+  });
+
+  test('finds a secret that only the history of main still holds', (t) => {
+    const { adopt, project } = adopting(t);
+    createGitRepository(project);
+    writeFileSync(join(project, 'server.pem'), 'x\n');
+    git(project, 'add', '--force', 'server.pem', 'README.md');
+    git(project, 'commit', '--quiet', '-m', 'add');
+    git(project, 'rm', '--quiet', 'server.pem');
+    git(project, 'commit', '--quiet', '-m', 'remove');
+    assert.throws(() => adopt(), /server\.pem: key or certificate file/);
+  });
+
+  test('refuses a folder that already has an origin before writing anything', (t) => {
+    const { adopt, project } = adopting(t);
+    createGitRepository(project);
+    git(project, 'remote', 'add', 'origin', 'https://example.invalid/a.git');
+    assert.throws(() => adopt(), /already has an origin remote/);
+    assert.equal(existsSync(join(project, 'LICENSE')), false);
   });
 });

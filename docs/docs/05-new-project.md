@@ -21,12 +21,22 @@ node scripts/new-project.ts --name SubZeroDev.Thing --language node --descriptio
 2. **Writes the common files.** These are the same for every language; see [Generated projects](11-generated-projects.md).
 3. **Initializes Git** on a `main` branch, with the optional commit identity for this repository only.
 4. **Runs the language starter**, unless `--skip-language-starter` is given.
-5. **Validates.** It runs the language's build and test commands. A failure is reported as a warning, with the install command to try, and does not stop the run.
+5. **Validates.** It runs the language's build and test commands. A failure is reported as a warning, with the install command to try, and does not stop the run. For Node it then writes `package-lock.json` with `npm install --package-lock-only --ignore-scripts`, which CI installs from.
 6. **Builds the code graph** with `graphify update .` when Graphify is on `PATH`, and with `--graphify-hook` installs its rebuild hooks; see [Code graph](#code-graph).
 7. **Commits** everything as `Initial project scaffold` on `main`.
 8. **Publishes.** It calls `new-repository.ts` with `--path` set to the project folder. That creates the repository empty, pushes `main`, and switches the `Main` ruleset on.
 
 `--local-only` stops after step 7. `--plan-only` runs steps 1 to 7, then shows the OpenTofu plan without applying it.
+
+## Adopt a folder
+
+`--adopt --path <folder>` turns an existing folder into the project:
+
+- Every file the folder has is kept. Only missing scaffold files are added, and the ones the folder already has with different content are listed.
+- Git and the `main` branch are initialized when absent. A folder with an `origin` remote is refused, as is one with commits that is not on `main` or has uncommitted changes.
+- No build or test runs.
+- Before committing, the files and the history of `main` are checked for secrets: environment, key, certificate, state and credential files, private keys, and GitHub, npm, AWS, Slack and `sk-` tokens. When one is found, nothing is committed or published and the files are listed. `--allow-secret <path>` passes one that is safe to publish. The check is not exhaustive.
+- When the folder keeps its own CI workflow, no check is required by default; name it with `--required-check`.
 
 ## Options
 
@@ -39,14 +49,16 @@ node scripts/new-project.ts --name SubZeroDev.Thing --language node --descriptio
 | `--description` | Empty | Repository description. |
 | `--visibility` | `public` | `public` or `private`. Private needs `--owner AbsoluteZeroDev`; otherwise it is refused with `PlanForbidden` before the project folder is created. `--local-only` skips this check, because nothing is created on GitHub. |
 | `--topics` | None | Topics. Repeat the option or separate values with commas. |
-| `--required-check` | None | `context` or `context@integration_id`. Repeatable. |
+| `--required-check` | The starter's CI result | `context` or `context@integration_id`. Repeatable. Without it, Node and Rust require `ci / Result` and C# `dotnet / Result`, from GitHub Actions; naming any check replaces that default. |
 | `--client` | `both` | Which assistant instructions to write: `both`, `claude-code` (`CLAUDE.md`) or `codex` (`AGENTS.md`). |
 | `--git-user-name` | Global config | Commit author name, set in the new repository only. |
 | `--git-user-email` | Global config | Commit author email, set in the new repository only. |
 | `--skip-language-starter` | Off | Write the common files and commands, but no starter files. |
 | `--skip-validation` | Off | Skip running the build and test commands. |
 | `--graphify-hook` | Off | Also install Graphify's rebuild hooks. Requires Graphify on `PATH`. |
-| `--publish` | Off | Set up nuget.org trusted publishing: the C# workflow publishes to nuget.org, and the repository gets the `release` environment. See [Publish to nuget.org](06-new-repository.md#publish-to-nugetorg). |
+| `--adopt` | Off | Start from the existing folder at `--path`. See [Adopt a folder](#adopt-a-folder). |
+| `--allow-secret` | None | With `--adopt`, a file that looks like a secret but is safe to publish. Repeatable. |
+| `--publish` | Off | Set up publishing: the repository gets the `release` environment, C# publishes to nuget.org, and Node publishes `@absolutezerodev/<name>` to npmjs.com and GitHub Packages. See [Publish to nuget.org](06-new-repository.md#publish-to-nugetorg) and [Publish to npm](06-new-repository.md#publish-to-npm). |
 | `--local-only` | Off | Scaffold and commit, but do not create the GitHub repository. |
 | `--plan-only` | Off | Scaffold and commit, then show the GitHub plan without applying it. |
 

@@ -29,7 +29,8 @@
 //
 // --publish adds `publish: true`, which creates the release environment (deployable from
 // main and v* tags, with the owner as required reviewer on a public repository), and prints
-// the nuget.org trusted publishing policy to add by hand: nuget.org has no API for it.
+// the steps to do by hand: the nuget.org trusted publishing policy, or for an @absolutezerodev
+// npm package at --path the first publish, its trusted publisher and the GitHub Packages token.
 //
 // Requires TF_VAR_state_passphrase (16+ characters). GITHUB_TOKEN is taken from
 // `gh auth token` when it is not already set; it is passed to tofu only.
@@ -53,7 +54,7 @@ import type { ProcessOptions } from './lib/process.ts';
 import { assertNotExcluded, definitionPath, moduleAddress, ownerOption, owners, readAdoptions, readExclusions } from './lib/owners.ts';
 import type { AdoptionRecord, Owner } from './lib/owners.ts';
 import { assertName } from './lib/project.ts';
-import { defaultOwner, nugetPolicyLines } from './lib/publishing.ts';
+import { defaultOwner, publishingLines } from './lib/publishing.ts';
 import { bootstrapStateDigest, isSha256, reviewedBootstrap } from './lib/repository-bootstrap.ts';
 import { acquireRunLock, defaultMachine } from './lib/run-lock.ts';
 import type { Machine } from './lib/run-lock.ts';
@@ -90,7 +91,7 @@ export interface RepositoryOptions {
 
 // Callers such as AgentKit's /setup-project ask for this before relying on --target-scoped,
 // and for owners before passing --owner.
-export const capabilities = { targetScoped: true, owners };
+export const capabilities = { targetScoped: true, owners, npmPublish: true, adoptFolder: true };
 
 // GitHub Free answers 403 for a ruleset on a private repository of a user account, so the
 // Main ruleset would fail after the repository exists. Checked before the run lock.
@@ -333,7 +334,7 @@ export function createRepositoryLocked(options: RepositoryOptions, ctx: Context)
 
   const printPublishing = (): void => {
     if (!publish || planOnly) return;
-    for (const line of nugetPolicyLines(name, owner)) ctx.log.info(line);
+    for (const line of publishingLines(name, owner, path)) ctx.log.info(line);
   };
 
   // A plan-only run puts the definition back the way it found it.

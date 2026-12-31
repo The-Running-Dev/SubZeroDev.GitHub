@@ -17,13 +17,20 @@
 // written without any commands, and no starter or validation runs. Add the language
 // later with add-project-language.ts.
 //
-// --publish creates the repository with its release environment, has the C# starter's
-// workflow publish to nuget.org through trusted publishing, and prints the nuget.org policy
-// to add by hand.
+// --publish creates the repository with its release environment and prints what to do by
+// hand. The C# starter's workflow publishes to nuget.org through trusted publishing; the
+// Node starter names the package @absolutezerodev/<name> and adds release.yml, which
+// publishes it to npmjs.com and GitHub Packages from a v* tag.
 //
 // --owner creates the repository under The-Running-Dev (the default) or AbsoluteZeroDev.
 // --visibility private under The-Running-Dev is refused (PlanForbidden) before anything is
 // written.
+//
+// --adopt starts from the folder at --path instead: every file it has is kept, only the
+// missing scaffold files are added, and the ones that differ are listed. Git and main are
+// initialized when absent, no build or test runs, and nothing is committed while a file
+// looks like a secret; --allow-secret <path> names one that is safe to publish. A folder with
+// an origin remote is refused.
 //
 // --local-only stops after step 3. --plan-only runs steps 1-3 and shows the OpenTofu plan
 // without applying it; the scaffold stays on disk, and new-repository.ts --path can
@@ -33,7 +40,8 @@
 //   node scripts/new-project.ts --name SubZeroDev.Thing --language csharp --local-only
 //   node scripts/new-project.ts --name SubZeroDev.Thing --local-only
 
-import { existsSync, mkdirSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { assertNoAdoptionPending } from './adopt-repository.ts';
 import type { Context } from './lib/context.ts';
@@ -44,14 +52,17 @@ import type { Owner } from './lib/owners.ts';
 import { formatCommand } from './lib/process.ts';
 import {
   assertCommandAvailable, assertName, buildCodeGraph, createInitialCommit, createProjectStructure, initializeProjectGit,
-  languageCommands, languages, runLanguageStarter, testProjectCommand, writeAdr, writeAgentsInstructions,
+  languageCommands, languages, runLanguageStarter, runNative, testProjectCommand, writeAdr, writeAgentsInstructions,
   writeArchitecture, writeClaudeInstructions, writeEnvExample, writeGitattributes, writeGitignore, writeReadme,
 } from './lib/project.ts';
 import type { Commands, Language } from './lib/project.ts';
-import { defaultOwner } from './lib/publishing.ts';
+import { writeRepositoryFiles } from './lib/repository-files.ts';
+import { writeProjectFile } from './lib/files.ts';
+import { defaultOwner, npmScope } from './lib/publishing.ts';
 import { acquireRunLock, defaultMachine } from './lib/run-lock.ts';
 import type { Machine, RunLock } from './lib/run-lock.ts';
 import { isMain, main } from './lib/runtime.ts';
+import { assertNoSecrets } from './lib/secrets.ts';
 import { assertVisibilityAllowed, createRepositoryLocked } from './new-repository.ts';
 
 export const clients = ['both', 'claude-code', 'codex'] as const;
@@ -82,8 +93,12 @@ export interface ProjectOptions {
   localOnly?: boolean;
   // Scaffold and commit, then show the GitHub plan without applying it.
   planOnly?: boolean;
-  // Publish from a release environment: nuget.org trusted publishing for the C# starter.
+  // Publish from a release environment: nuget.org for C#, npmjs and GitHub Packages for Node.
   publish?: boolean;
+  // Start from the folder at path: keep its files, add only what is missing.
+  adopt?: boolean;
+  // Files the caller has checked that only look like secrets.
+  allowSecrets?: string[];
 }
 
 export function createProject(options: ProjectOptions, ctx: Context, machine: Machine = defaultMachine()): void {
@@ -98,7 +113,8 @@ export function createProject(options: ProjectOptions, ctx: Context, machine: Ma
   if (options.graphifyHook) assertCommandAvailable('graphify', 'Install Graphify, or leave out --graphify-hook.', ctx.env);
 
   const path = resolve(options.path ?? join(dirname(root), name));
-  if (existsSync(path)) throw new Error(`${path} already exists. Choose another --path, or publish it with new-repository.ts --path.`);
+  if (options.adopt) assertAdoptable(ctx.run, path, options);
+  else if (existsSync(path)) throw new Error(`${path} already exists. Choose another --path, pass --adopt to keep its files, or publish it with new-repository.ts --path.`);
 
   if (!localOnly) {
     assertVisibilityAllowed(options.owner ?? defaultOwner, options.visibility ?? 'public');
@@ -125,47 +141,12 @@ export function createProject(options: ProjectOptions, ctx: Context, machine: Ma
 }
 
 function scaffoldAndCreate(options: ProjectOptions, ctx: Context, path: string, commands: Commands | undefined): void {
-  const { name, language, client = 'both', localOnly = false, planOnly = false } = options;
+  const { name, localOnly = false, planOnly = false, visibility = 'public' } = options;
   const { log } = ctx;
-
-  log.step(`Scaffolding ${name} (${language ?? 'language deferred'}) in ${path}`);
-  mkdirSync(path, { recursive: true });
-  createProjectStructure(path);
-  writeGitignore(path, language);
-  writeGitattributes(path);
-  writeEnvExample(path);
-  writeReadme(path, name, commands);
-  writeArchitecture(path, name);
-  writeAdr(path);
-  if (client !== 'codex') writeClaudeInstructions(path, name, commands);
-  if (client !== 'claude-code') writeAgentsInstructions(path, name, commands);
-  log.success('Common files written');
-
-  initializeProjectGit(ctx.run, log, path, options.gitUserName, options.gitUserEmail);
-
-  if (!language) {
-    log.warn(`Implementation language deferred: no starter, no commands, and no build or test validation. Add it later with: node scripts/add-project-language.ts --path '${path}' --language <language>`);
-  } else if (!options.skipLanguageStarter) {
-    runLanguageStarter(log, language, path, name, { publish: options.publish });
-  }
-
-  if (commands && !options.skipValidation) {
-    if (testProjectCommand(ctx.runCommand, log, path, commands.build) && testProjectCommand(ctx.runCommand, log, path, commands.test)) {
-      log.success('Build and tests passed');
-    } else {
-      log.warn(`Build or tests did not pass. Dependencies may not be installed yet: ${formatCommand(commands.install)}`);
-    }
-  }
-
-  // After the starter, so the graph has the code; before the commit, which .gitignore keeps graphify-out/ out of.
-  buildCodeGraph(ctx.run, log, path, ctx.env, options.graphifyHook);
-
-  log.step('Committing the scaffold');
-  createInitialCommit(ctx.run, path);
-  log.success('Initial commit created on main');
+  const requiredChecks = options.adopt ? adoptFolder(options, ctx, path, commands) : scaffoldFolder(options, ctx, path, commands);
 
   if (localOnly) {
-    log.success(`${name} scaffolded at ${path}. Publish it later with: node scripts/new-repository.ts --name ${name}${options.owner && options.owner !== defaultOwner ? ` --owner ${options.owner}` : ''} --path '${path}'${options.publish ? ' --publish' : ''}`);
+    log.success(`${name} scaffolded at ${path}. Publish it later with: node scripts/new-repository.ts --name ${name}${options.owner && options.owner !== defaultOwner ? ` --owner ${options.owner}` : ''} --path '${path}'${options.publish ? ' --publish' : ''}${requiredChecks?.map((check) => ` --required-check '${check}'`).join('') ?? ''}${visibility === 'private' ? ' --visibility private' : ''}`);
     return;
   }
 
@@ -175,13 +156,167 @@ function scaffoldAndCreate(options: ProjectOptions, ctx: Context, path: string, 
     description: options.description,
     visibility: options.visibility,
     topics: options.topics,
-    requiredChecks: options.requiredChecks,
+    requiredChecks,
     path,
     planOnly,
     publish: options.publish,
   }, ctx);
 
   log.success(planOnly ? `Plan shown, nothing applied. ${name} stays scaffolded at ${path}.` : `${name} created and pushed from ${path}`);
+}
+
+// Writes the common files and the language starter into folder.
+function writeScaffold(options: ProjectOptions, ctx: Context, folder: string, commands: Commands | undefined): void {
+  const { name, language, client = 'both', visibility = 'public' } = options;
+  const { log } = ctx;
+  createProjectStructure(folder);
+  writeGitignore(folder, language);
+  writeGitattributes(folder);
+  writeEnvExample(folder);
+  writeReadme(folder, name, commands, visibility);
+  writeRepositoryFiles(folder, visibility, language);
+  writeArchitecture(folder, name);
+  writeAdr(folder);
+  if (client !== 'codex') writeClaudeInstructions(folder, name, commands);
+  if (client !== 'claude-code') writeAgentsInstructions(folder, name, commands);
+  log.success('Common files written');
+
+  if (!language) {
+    log.warn(`Implementation language deferred: no starter, no commands, and no build or test validation. Add it later with: node scripts/add-project-language.ts --path '${folder}' --language <language>`);
+  } else if (!options.skipLanguageStarter) {
+    runLanguageStarter(log, language, folder, name, { publish: options.publish, visibility, owner: options.owner });
+  }
+}
+
+// CI installs from the lockfile and fails on a tree the install changed, so it is committed.
+function writeLockfile(ctx: Context, path: string): void {
+  if (!testProjectCommand(ctx.runCommand, ctx.log, path, ['npm', 'install', '--package-lock-only', '--ignore-scripts'])) {
+    ctx.log.warn('package-lock.json was not written. Run npm install and commit it before CI can pass.');
+  }
+}
+
+// Scaffolds a new folder and commits it. Returns the checks the repository requires.
+function scaffoldFolder(options: ProjectOptions, ctx: Context, path: string, commands: Commands | undefined): string[] | undefined {
+  const { name, language } = options;
+  const { log } = ctx;
+
+  log.step(`Scaffolding ${name} (${language ?? 'language deferred'}) in ${path}`);
+  mkdirSync(path, { recursive: true });
+  initializeProjectGit(ctx.run, log, path, options.gitUserName, options.gitUserEmail);
+  writeScaffold(options, ctx, path, commands);
+
+  if (commands && !options.skipValidation) {
+    if (testProjectCommand(ctx.runCommand, log, path, commands.build) && testProjectCommand(ctx.runCommand, log, path, commands.test)) {
+      log.success('Build and tests passed');
+    } else {
+      log.warn(`Build or tests did not pass. Dependencies may not be installed yet: ${formatCommand(commands.install)}`);
+    }
+  }
+
+  if (language === 'node' && !options.skipLanguageStarter) writeLockfile(ctx, path);
+
+  // After the starter, so the graph has the code; before the commit, which .gitignore keeps graphify-out/ out of.
+  buildCodeGraph(ctx.run, log, path, ctx.env, options.graphifyHook);
+
+  log.step('Committing the scaffold');
+  createInitialCommit(ctx.run, path);
+  log.success('Initial commit created on main');
+  return withDefaultChecks(options);
+}
+
+// What --adopt needs of the folder, checked before anything is written.
+function assertAdoptable(run: Context['run'], path: string, options: ProjectOptions): void {
+  if (!existsSync(path) || !statSync(path).isDirectory()) throw new Error(`--adopt needs a folder; ${path} is not one.`);
+  if (options.publish && options.language === 'node' && existsSync(join(path, 'package.json'))) {
+    const { name } = JSON.parse(readFileSync(join(path, 'package.json'), 'utf8')) as { name?: string };
+    if (!name?.startsWith(`${npmScope}/`)) throw new Error(`${path}/package.json is named ${name ?? '(nothing)'}; a published package is named ${npmScope}/<name>. Rename it, then run again.`);
+  }
+  if (!existsSync(join(path, '.git'))) return;
+  if (run('git', ['-C', path, 'remote', 'get-url', 'origin']).code === 0) {
+    throw new Error(`${path} already has an origin remote. Manage that repository with adopt:prepare and adopt:apply.`);
+  }
+  if (run('git', ['-C', path, 'rev-parse', '--verify', '--quiet', 'HEAD']).code !== 0) return;
+  const branch = run('git', ['-C', path, 'branch', '--show-current']).stdout.trim();
+  if (branch !== 'main') throw new Error(`${path} is on ${branch || 'a detached commit'}; check out main, then run again.`);
+  if (run('git', ['-C', path, 'status', '--porcelain']).stdout.trim()) {
+    throw new Error(`${path} has uncommitted changes. Commit or remove them, then run again.`);
+  }
+}
+
+// Adds what an existing folder is missing, keeps every file it has, and commits after the
+// secret check. No build or test runs: that would execute the folder's own code.
+function adoptFolder(options: ProjectOptions, ctx: Context, path: string, commands: Commands | undefined): string[] | undefined {
+  const { name, language } = options;
+  const { log } = ctx;
+  log.step(`Adopting ${path} as ${name} (${language ?? 'language deferred'})`);
+
+  const added: string[] = [];
+  const kept: string[] = [];
+  const staging = mkdtempSync(join(tmpdir(), 'scaffold-'));
+  try {
+    writeScaffold(options, ctx, staging, commands);
+    for (const directory of ['src', 'tests']) writeProjectFile(staging, `${directory}/.gitkeep`, '');
+    const files = readdirSync(staging, { recursive: true, encoding: 'utf8' })
+      .map((relative) => relative.replace(/\\/g, '/'))
+      .filter((relative) => statSync(join(staging, relative)).isFile())
+      // A directory the folder already has needs no placeholder.
+      .filter((relative) => !relative.endsWith('/.gitkeep') || !existsSync(join(path, dirname(relative))))
+      .sort();
+    for (const relative of files) {
+      const target = join(path, relative);
+      if (!existsSync(target)) {
+        mkdirSync(dirname(target), { recursive: true });
+        copyFileSync(join(staging, relative), target);
+        added.push(relative);
+      } else if (!readFileSync(target).equals(readFileSync(join(staging, relative)))) {
+        kept.push(relative);
+      }
+    }
+  } finally {
+    rmSync(staging, { recursive: true, force: true });
+  }
+  for (const relative of added) log.info(`  added  ${relative}`);
+  if (kept.length) log.warn(`Kept as they were, though the scaffold differs:\n  - ${kept.join('\n  - ')}`);
+
+  if (!existsSync(join(path, '.git'))) runNative(ctx.run, 'git', ['-C', path, 'init', '--initial-branch=main']);
+  const hasCommits = ctx.run('git', ['-C', path, 'rev-parse', '--verify', '--quiet', 'HEAD']).code === 0;
+  if (!hasCommits) runNative(ctx.run, 'git', ['-C', path, 'symbolic-ref', 'HEAD', 'refs/heads/main']);
+  if (options.gitUserName) runNative(ctx.run, 'git', ['-C', path, 'config', 'user.name', options.gitUserName]);
+  if (options.gitUserEmail) runNative(ctx.run, 'git', ['-C', path, 'config', 'user.email', options.gitUserEmail]);
+
+  const wroteLockfile = language === 'node' && added.includes('package.json') && !existsSync(join(path, 'package-lock.json'));
+  if (wroteLockfile) writeLockfile(ctx, path);
+
+  try {
+    assertNoSecrets(ctx.run, path, options.allowSecrets);
+  } catch (error) {
+    // Taken back out, so the folder is as it was and the next run can start.
+    for (const relative of [...added, ...(wroteLockfile ? ['package-lock.json'] : [])]) rmSync(join(path, relative), { force: true });
+    throw error;
+  }
+  if (ctx.run('git', ['-C', path, 'status', '--porcelain']).stdout.trim()) {
+    createInitialCommit(ctx.run, path, hasCommits ? 'Add the project scaffold' : 'Initial commit');
+    log.success('Committed on main');
+  }
+
+  // A kept workflow may never report the default check, and the ruleset would then block every merge.
+  const workflow = language && starterWorkflows[language];
+  if (workflow && kept.includes(workflow) && !options.requiredChecks?.length) {
+    log.warn(`No required check: ${workflow} is your own. Name its check with --required-check.`);
+    return undefined;
+  }
+  return withDefaultChecks(options);
+}
+
+// The check each starter's workflow reports, from GitHub Actions (integration 15368).
+const starterChecks: Partial<Record<Language, string>> = { node: 'ci / Result@15368', csharp: 'dotnet / Result@15368', rust: 'ci / Result@15368' };
+
+const starterWorkflows: Partial<Record<Language, string>> = { node: '.github/workflows/ci.yml', csharp: '.github/workflows/dotnet.yml', rust: '.github/workflows/ci.yml' };
+
+// Checks the caller names replace the default.
+function withDefaultChecks({ language, skipLanguageStarter, requiredChecks }: ProjectOptions): string[] | undefined {
+  const check = language && !skipLanguageStarter ? starterChecks[language] : undefined;
+  return requiredChecks?.length || !check ? requiredChecks : [check];
 }
 
 export const cliOptions = {
@@ -202,6 +337,8 @@ export const cliOptions = {
   'local-only': { type: 'boolean' },
   'plan-only': { type: 'boolean' },
   publish: { type: 'boolean' },
+  adopt: { type: 'boolean' },
+  'allow-secret': { type: 'string', multiple: true },
 } as const;
 
 export function run(args: string[], ctx: Context = defaultContext()): void {
@@ -224,6 +361,8 @@ export function run(args: string[], ctx: Context = defaultContext()): void {
     localOnly: values['local-only'],
     planOnly: values['plan-only'],
     publish: values.publish,
+    adopt: values.adopt,
+    allowSecrets: values['allow-secret'],
   }, ctx);
 }
 

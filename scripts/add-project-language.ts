@@ -31,6 +31,7 @@ import {
   updateCommandsSection,
 } from './lib/project.ts';
 import type { Language, SectionStyle } from './lib/project.ts';
+import { dependabotConfig, licensedVisibility } from './lib/repository-files.ts';
 import { isMain, main } from './lib/runtime.ts';
 
 export interface LanguageOptions {
@@ -75,7 +76,7 @@ export function addProjectLanguage(options: LanguageOptions, ctx: Context): void
   const staging = mkdtempSync(join(tmpdir(), 'starter-'));
   try {
     log.step(`Planning ${language} for ${name} in ${path}`);
-    runLanguageStarter(log, language, staging, name);
+    runLanguageStarter(log, language, staging, name, { visibility: licensedVisibility(path) });
     const staged = readdirSync(staging, { recursive: true, encoding: 'utf8' })
       .map((relative) => relative.replace(/\\/g, '/'))
       .filter((relative) => statSync(join(staging, relative)).isFile())
@@ -101,11 +102,16 @@ export function addProjectLanguage(options: LanguageOptions, ctx: Context): void
     const gitignore = existsSync(gitignorePath) ? readFileSync(gitignorePath, 'utf8').replace(/\r\n/g, '\n') : '';
     const appendGitignore = !!section && !gitignore.split('\n').includes(section.split('\n')[0]);
 
+    // Replaced only while it is still the scaffold's own, without a language.
+    const dependabotPath = join(path, '.github', 'dependabot.yml');
+    const addEcosystem = existsSync(dependabotPath)
+      && readFileSync(dependabotPath, 'utf8').replace(/\r\n/g, '\n').trim() === dependabotConfig();
+
     if (conflicts.length) {
       throw new Error(`Nothing was changed. Resolve each of these, then run again:\n  - ${conflicts.join('\n  - ')}`);
     }
 
-    if (!newFiles.length && !readyDocuments.length && !appendGitignore) {
+    if (!newFiles.length && !readyDocuments.length && !appendGitignore && !addEcosystem) {
       log.success(`${name} already has the ${language} setup; nothing to change.`);
       return;
     }
@@ -125,6 +131,10 @@ export function addProjectLanguage(options: LanguageOptions, ctx: Context): void
       const content = gitignore.trim() ? `${gitignore.replace(/\n+$/, '')}\n\n${section}` : section;
       writeProjectFile(path, '.gitignore', content, { force: true });
       log.info('  updated  .gitignore');
+    }
+    if (addEcosystem) {
+      writeProjectFile(path, '.github/dependabot.yml', dependabotConfig(language), { force: true });
+      log.info('  updated  .github/dependabot.yml');
     }
   } finally {
     rmSync(staging, { recursive: true, force: true });

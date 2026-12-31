@@ -74,6 +74,24 @@ describe('addProjectLanguage on a project created without a language', () => {
     assert.match(output, /Nothing was committed/);
   });
 
+  test('adds the ecosystem to the scaffold Dependabot file, and keeps an edited one', (t) => {
+    const first = setup(t);
+    first.add('node');
+    assert.match(read(join(first.project, '.github/dependabot.yml')), /package-ecosystem: npm/);
+
+    const edited = setup(t);
+    writeFileSync(join(edited.project, '.github/dependabot.yml'), 'version: 2\n');
+    edited.add('node');
+    assert.equal(read(join(edited.project, '.github/dependabot.yml')), 'version: 2\n');
+  });
+
+  test('gives a proprietary project an unlicensed package.json', (t) => {
+    const { project, add } = setup(t);
+    writeFileSync(join(project, 'LICENSE'), 'Copyright (c) 2026 Ben Richards. All rights reserved.\n');
+    add('node');
+    assert.equal((JSON.parse(read(join(project, 'package.json'))) as { license: string }).license, 'UNLICENSED');
+  });
+
   test('changes nothing when run again with the same language', (t) => {
     const { project, add } = setup(t);
     const head = git(project, 'rev-parse', 'HEAD');
