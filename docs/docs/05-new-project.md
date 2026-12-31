@@ -28,6 +28,16 @@ node scripts/new-project.ts --name SubZeroDev.Thing --language node --descriptio
 
 `--local-only` stops after step 7. `--plan-only` runs steps 1 to 7, then shows the OpenTofu plan without applying it.
 
+## Adopt a folder
+
+`--adopt --path <folder>` turns an existing folder into the project:
+
+- Every file the folder has is kept. Only missing scaffold files are added, and the ones the folder already has with different content are listed.
+- Git and the `main` branch are initialized when absent. A folder with an `origin` remote is refused, as is one with commits that is not on `main` or has uncommitted changes.
+- No build or test runs.
+- Before committing, the files and the history of `main` are checked for secrets: environment, key, certificate, state and credential files, private keys, and GitHub, npm, AWS, Slack and `sk-` tokens. When one is found, nothing is committed or published and the files are listed. `--allow-secret <path>` passes one that is safe to publish. The check is not exhaustive.
+- When the folder keeps its own CI workflow, no check is required by default; name it with `--required-check`.
+
 ## Options
 
 | Option | Default | Meaning |
@@ -46,6 +56,8 @@ node scripts/new-project.ts --name SubZeroDev.Thing --language node --descriptio
 | `--skip-language-starter` | Off | Write the common files and commands, but no starter files. |
 | `--skip-validation` | Off | Skip running the build and test commands. |
 | `--graphify-hook` | Off | Also install Graphify's rebuild hooks. Requires Graphify on `PATH`. |
+| `--adopt` | Off | Start from the existing folder at `--path`. See [Adopt a folder](#adopt-a-folder). |
+| `--allow-secret` | None | With `--adopt`, a file that looks like a secret but is safe to publish. Repeatable. |
 | `--publish` | Off | Set up publishing: the repository gets the `release` environment, C# publishes to nuget.org, and Node publishes `@absolutezerodev/<name>` to npmjs.com and GitHub Packages. See [Publish to nuget.org](06-new-repository.md#publish-to-nugetorg) and [Publish to npm](06-new-repository.md#publish-to-npm). |
 | `--local-only` | Off | Scaffold and commit, but do not create the GitHub repository. |
 | `--plan-only` | Off | Scaffold and commit, then show the GitHub plan without applying it. |

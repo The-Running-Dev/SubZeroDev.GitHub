@@ -524,3 +524,53 @@ describe('createProject end to end, with GitHub stood in for', () => {
     assert.equal(git(remote, 'for-each-ref', 'refs/heads'), '');
   });
 });
+
+describe('createProject --adopt', () => {
+  const adopting = (t: TestContext) => {
+    const context = setup(t);
+    mkdirSync(context.project, { recursive: true });
+    writeFileSync(join(context.project, 'README.md'), 'My notes\n');
+    const adopt = (options: Partial<ProjectOptions> = {}) => context.create({ adopt: true, localOnly: true, ...options });
+    return { ...context, adopt };
+  };
+
+  test('keeps the files it finds, adds the missing ones and lists the difference', (t) => {
+    const { adopt, project, ctx, commandCalls } = adopting(t);
+    adopt({ language: 'rust' });
+    assert.equal(read(join(project, 'README.md')), 'My notes\n');
+    assert.ok(existsSync(join(project, 'LICENSE')));
+    assert.ok(existsSync(join(project, '.github', 'workflows', 'ci.yml')));
+    assert.match((ctx.log as unknown as { text(): string }).text(), /Kept as they were[\s\S]*README\.md/);
+    assert.equal(git(project, 'branch', '--show-current'), 'main');
+    assert.equal(git(project, 'status', '--porcelain'), '');
+    assert.equal(commandCalls.length, 0);
+  });
+
+  test('commits nothing while a file looks like a secret, until it is allowed', (t) => {
+    const { adopt, project } = adopting(t);
+    writeFileSync(join(project, 'notes.txt'), `token ghp_${'a'.repeat(36)}\n`);
+    assert.throws(() => adopt(), (error: Error) => /notes\.txt: GitHub token/.test(error.message) && !error.message.includes('ghp_'));
+    assert.equal(git(project, 'rev-list', '--all'), '');
+    adopt({ allowSecrets: ['notes.txt'] });
+    assert.equal(git(project, 'status', '--porcelain'), '');
+  });
+
+  test('finds a secret that only the history of main still holds', (t) => {
+    const { adopt, project } = adopting(t);
+    createGitRepository(project);
+    writeFileSync(join(project, 'server.pem'), 'x\n');
+    git(project, 'add', '--force', 'server.pem', 'README.md');
+    git(project, 'commit', '--quiet', '-m', 'add');
+    git(project, 'rm', '--quiet', 'server.pem');
+    git(project, 'commit', '--quiet', '-m', 'remove');
+    assert.throws(() => adopt(), /server\.pem: key or certificate file/);
+  });
+
+  test('refuses a folder that already has an origin before writing anything', (t) => {
+    const { adopt, project } = adopting(t);
+    createGitRepository(project);
+    git(project, 'remote', 'add', 'origin', 'https://example.invalid/a.git');
+    assert.throws(() => adopt(), /already has an origin remote/);
+    assert.equal(existsSync(join(project, 'LICENSE')), false);
+  });
+});
