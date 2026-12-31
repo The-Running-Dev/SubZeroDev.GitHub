@@ -8,6 +8,7 @@ import { hostname } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, test } from 'node:test';
 import type { TestContext } from 'node:test';
+import { publishedPackageName } from '../scripts/lib/publishing.ts';
 import { findExecutable, formatCommand } from '../scripts/lib/process.ts';
 import { languageCommands, languages } from '../scripts/lib/project.ts';
 import type { Language } from '../scripts/lib/project.ts';
@@ -463,6 +464,14 @@ describe('createProject end to end, with GitHub stood in for', () => {
     assert.doesNotMatch(text, /nuget\.org/);
   });
 
+  test('a published package leaves out "SubZeroDev." and hyphenates the words', () => {
+    const names = {
+      'SubZeroDev.Plugins.GitHub': 'plugins-github', 'SubZeroDev.ServiceContract': 'service-contract',
+      'SubZeroDev.MCPServer': 'mcp-server', 'Example.Project': 'example-project',
+    };
+    for (const [project, expected] of Object.entries(names)) assert.equal(publishedPackageName(project), `@absolutezerodev/${expected}`);
+  });
+
   test('without --publish prints no nuget.org policy', (t) => {
     const { create, ctx, root } = publishing(t);
     create({ language: 'csharp', skipValidation: true });
@@ -565,6 +574,18 @@ describe('createProject --adopt', () => {
     git(project, 'rm', '--quiet', 'server.pem');
     git(project, 'commit', '--quiet', '-m', 'remove');
     assert.throws(() => adopt(), /server\.pem: key or certificate file/);
+  });
+
+  test('with --branch adds the missing files of a published repository on that branch', (t) => {
+    const { adopt, project } = adopting(t);
+    createGitRepository(project);
+    git(project, 'add', 'README.md');
+    git(project, 'commit', '--quiet', '-m', 'First');
+    git(project, 'remote', 'add', 'origin', 'https://example.invalid/a.git');
+    adopt({ branch: 'add-scaffold' });
+    assert.equal(git(project, 'branch', '--show-current'), 'add-scaffold');
+    assert.equal(git(project, 'status', '--porcelain'), '');
+    assert.deepEqual(lines(git(project, 'ls-tree', '--name-only', 'main')), ['README.md']);
   });
 
   test('refuses a folder that already has an origin before writing anything', (t) => {

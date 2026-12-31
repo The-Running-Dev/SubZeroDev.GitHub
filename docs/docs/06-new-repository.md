@@ -26,7 +26,7 @@ node scripts/new-repository.ts --name SubZeroDev.Thing --description 'Does a thi
 | `--plan-only` | Off | Show the plan and stop. Nothing is applied, and the definition is put back as it was. |
 | `--force` | Off | Overwrite an existing definition. It cannot bypass the plan guards. |
 | `--target-scoped` | Off | Accepted for callers that pass it. Every plan is target-scoped; see [Plan guards](08-plan-guards.md). |
-| `--capabilities` | Off | Print `{"targetScoped":true,"owners":["The-Running-Dev","AbsoluteZeroDev"],"npmPublish":true,"adoptFolder":true}` and exit, without doing anything else. |
+| `--capabilities` | Off | Print `{"targetScoped":true,"owners":["The-Running-Dev","AbsoluteZeroDev"],"npmPublish":true,"adoptFolder":true,"adoptBranch":true}` and exit, without doing anything else. |
 
 ## Before it plans
 
