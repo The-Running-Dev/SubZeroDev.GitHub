@@ -125,7 +125,7 @@ A refusal prints one line on stderr and exits with code 1. Common ones:
 | --- | --- |
 | `<path> already exists. Choose another --path, or publish it with new-repository.ts --path.` | The project folder exists. |
 | `repositories/<owner>/<name>.yaml already exists; <name> is already managed here.` | A definition with that name exists under either owner. |
-| `AdoptionPending: adoptions not complete: <owner/name,…>; run adopt:apply first.` | An adoption is prepared but not applied. |
+| `AdoptionPending: adoptions not complete: <owner/name,…>; finish each with adopt:apply --owner <owner> --name <name>, authorized on its own.` | An adoption is prepared but not applied. |
 | `RunLocked: …` | Another run holds `.adoption/run.lock`. |
 | `Set TF_VAR_state_passphrase (16+ characters) before running, or pass --local-only.` | The passphrase is missing or too short. |
 | `'tofu' was not found. Install OpenTofu: …` | OpenTofu is not on `PATH`. |

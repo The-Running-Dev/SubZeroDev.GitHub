@@ -766,7 +766,7 @@ describe('createRepository on the state host (S2.6, S2.7, S2.10)', () => {
     writeJson(join(root, 'config', 'adoptions.json'), { preexisting: [], adoptions: [record('SubZeroDev.Infra'), record('SubZeroDev.Done')] });
     writeJson(join(root, '.adoption', 'progress', 'AbsoluteZeroDev', 'SubZeroDev.Infra.json'), progress('verified'));
     writeJson(join(root, '.adoption', 'progress', 'AbsoluteZeroDev', 'SubZeroDev.Done.json'), progress('complete'));
-    assert.throws(() => create(), { message: 'AdoptionPending: adoptions not complete: AbsoluteZeroDev/SubZeroDev.Infra; run adopt:apply first.' });
+    assert.throws(() => create(), { message: 'AdoptionPending: adoptions not complete: AbsoluteZeroDev/SubZeroDev.Infra; finish each with adopt:apply --owner <owner> --name <name>, authorized on its own.' });
     assert.deepEqual(mock.calls, []);
     assert.ok(!existsSync(definition));
     assert.ok(!existsSync(join(root, '.adoption', 'run.lock')));

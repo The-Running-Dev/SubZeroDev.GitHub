@@ -116,7 +116,7 @@ export function assertNoAdoptionPending(root: string): void {
     .map((record) => `${record.owner}/${record.name}`);
   pending.push(...stoppedApplies(root));
   const names = [...new Set(pending)];
-  if (names.length) fail('AdoptionPending', `adoptions not complete: ${names.join(', ')}; run adopt:apply first.`);
+  if (names.length) fail('AdoptionPending', `adoptions not complete: ${names.join(', ')}; finish each with adopt:apply --owner <owner> --name <name>, authorized on its own.`);
 }
 
 function stateSerial(root: string): number | null {

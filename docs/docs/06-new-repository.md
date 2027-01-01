@@ -129,7 +129,7 @@ A refusal prints one line on stderr and exits with code 1.
 | `Managed: <name> is a pre-existing repository …` or `Managed: <name> has an adoption record …` | The name is already listed in `config/adoptions.json`. |
 | `Excluded: <name> (id <n>) is in config/adoption-exclusions.json; …` | The name is excluded from every script. |
 | `IdentityMismatch: …` | After the apply, the output or GitHub names another owner, or the token is not the one the run started with. Nothing is recorded; see [Recovery](15-recovery.md#a-creation-stopped-before-its-record). |
-| `AdoptionPending: adoptions not complete: <owner/name,…>; run adopt:apply first.` | An adoption is prepared but not applied. |
+| `AdoptionPending: adoptions not complete: <owner/name,…>; finish each with adopt:apply --owner <owner> --name <name>, authorized on its own.` | An adoption is prepared but not applied. |
 | `RunLocked: <command> (pid <n>) holds …` | Another run holds `.adoption/run.lock`. |
 | `NotPrimaryCheckout: …`, `WrongHost: …` or `StateRolledBack: …` | The script runs outside the state host's primary checkout, or the state is older than the last run left it. See [Recovery](15-recovery.md). |
 | `<path> has no local main branch to push.` | The folder has no `main`. |
