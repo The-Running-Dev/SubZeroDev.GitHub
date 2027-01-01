@@ -11,11 +11,11 @@ import {
   applyAdoptions, checksFor, parsePin, pendingLimit, prepareAdoption, progressPath, protectionFor, readProgress, rebindAdoption, run,
   snapshotChanges, snapshotPath, takeSnapshot,
 } from '../scripts/adopt-repository.ts';
-import type { PrepareOptions, Snapshot } from '../scripts/adopt-repository.ts';
+import type { ApplyTarget, PrepareOptions, Snapshot } from '../scripts/adopt-repository.ts';
 import { AdoptionError } from '../scripts/lib/errors.ts';
 import type { AdoptionCode } from '../scripts/lib/errors.ts';
 import { readAdoptions } from '../scripts/lib/owners.ts';
-import type { AdoptionRecord } from '../scripts/lib/owners.ts';
+import type { AdoptionRecord, Owner } from '../scripts/lib/owners.ts';
 import { emptyProtection, parseReduction } from '../scripts/lib/protection.ts';
 import {
   adoptionEnv, classicFor, createWorld, emptyRepository, engineChecks, engineRepository, host, mainRuleset, organization, owner,
@@ -592,6 +592,84 @@ describe('adopt:apply', () => {
     writeJson(join(world.root, 'config', 'adoption-exclusions.json'), { repositories: [{ owner, name, id: 1001, baseline: {} }] });
     throwsCode(() => apply(world), 'Excluded');
     assert.ok(!world.tofu.commands().includes('plan') || world.tofu.calls.filter((call) => call.args[0] === 'plan').length === 1);
+  });
+});
+
+describe('adopt:apply with a target', () => {
+  const other = 'Example.Empty';
+  const two = (t: TestContext) => {
+    const world = createWorld(t, [[emptyRepository(), []], [engineRepository(), [mainRuleset(77)]]]);
+    prepareAdoption({ owner, names: [other, name] }, world.ctx, world.machine);
+    world.tofu.calls = [];
+    world.github.calls = [];
+    return world;
+  };
+  const targeted = (world: World, repository = name) => applyAdoptions(world.ctx, world.machine, { owner: owner as Owner, name: repository });
+  const untouched = (world: World, repository: string) => {
+    assert.equal(readProgress(world.root, owner, repository)?.phase, 'prepared');
+    assert.equal(world.github.calls.filter((call) => call.includes(`/${repository}`)).length, 0);
+    assert.ok(world.tofu.calls.every((call) => !call.adopt.includes(repository)));
+  };
+
+  test('adopts the named record and leaves another pending one alone', (t) => {
+    const world = two(t);
+    assert.deepEqual(targeted(world).map((entry) => [entry.name, entry.result]), [[name, 'Adopted']]);
+    untouched(world, other);
+  });
+
+  test('refuses while another repository stopped applying, before any call or write', (t) => {
+    const world = two(t);
+    writeJson(progressPath(world.root, owner, other), { phase: 'applying', at: '', state_serial: 7 });
+    throwsCode(() => targeted(world), 'AdoptionPending');
+    assert.deepEqual(world.tofu.calls, []);
+    assert.deepEqual(world.github.calls, []);
+    assert.equal(readProgress(world.root, owner, name)?.phase, 'prepared');
+    assert.ok(!existsSync(lockFile(world)));
+  });
+
+  test('finishes the target own stopped apply', (t) => {
+    const world = two(t);
+    writeJson(progressPath(world.root, owner, name), { phase: 'applying', at: '', state_serial: 7 });
+    assert.equal(targeted(world)[0].result, 'Adopted');
+    untouched(world, other);
+  });
+
+  test('a completed target changes nothing, whatever else is pending', (t) => {
+    const world = two(t);
+    targeted(world);
+    writeJson(progressPath(world.root, owner, other), { phase: 'applying', at: '', state_serial: 7 });
+    world.tofu.calls = [];
+    world.github.calls = [];
+    assert.equal(targeted(world)[0].result, 'AlreadyAdopted');
+    assert.deepEqual(world.tofu.calls, []);
+    assert.deepEqual(world.github.calls, []);
+  });
+
+  test('refuses a target without a record, by exact owner and name', (t) => {
+    const world = two(t);
+    for (const target of [{ owner, name: 'Example.Missing' }, { owner, name: name.toLowerCase() }, { owner: organization, name }]) {
+      throwsCode(() => applyAdoptions(world.ctx, world.machine, target as ApplyTarget), 'InvalidOption');
+    }
+    assert.deepEqual(world.tofu.calls, []);
+    assert.deepEqual(world.github.calls, []);
+  });
+
+  test('refuses a plan that reaches the other repository', (t) => {
+    const world = two(t);
+    const own = world.tofu.planFor;
+    world.tofu.planFor = (adopt) => [...own(adopt), ...own([other])];
+    throwsCode(() => targeted(world), 'PlanRefused');
+    assert.ok(!world.tofu.commands().includes('apply'));
+  });
+
+  test('takes --owner and --name together or not at all', (t) => {
+    const world = two(t);
+    for (const args of [['--name', name], ['--owner', owner], ['--owner', owner, '--name', '']]) {
+      assert.throws(() => run(['apply', ...args], world.ctx, world.machine), /--(owner|name) is required/);
+    }
+    assert.deepEqual(world.tofu.calls, []);
+    run(['apply', '--owner', owner, '--name', name], world.ctx, world.machine);
+    untouched(world, other);
   });
 });
 

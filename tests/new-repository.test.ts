@@ -997,7 +997,7 @@ describe('new-repository.ts command line', () => {
   test('prints its capabilities', () => {
     const result = spawnSync(process.execPath, [script, '--capabilities'], { encoding: 'utf8' });
     assert.equal(result.status, 0);
-    assert.equal(result.stdout, '{"targetScoped":true,"owners":["The-Running-Dev","AbsoluteZeroDev"],"npmPublish":true,"adoptFolder":true,"adoptBranch":true}\n');
+    assert.equal(result.stdout, '{"targetScoped":true,"owners":["The-Running-Dev","AbsoluteZeroDev"],"npmPublish":true,"adoptFolder":true,"adoptBranch":true,"adoptApplyTarget":true}\n');
   });
 
   test('refuses an --owner that is neither owner, naming both, and writes nothing (S8.4)', (t) => {

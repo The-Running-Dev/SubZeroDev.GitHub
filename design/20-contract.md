@@ -359,7 +359,7 @@ Command line:
 ```
 npm run adopt:prepare -- --owner <Owner> --name <name> [--name <name> ...] [--pin <context>=<integration id>|any ...]
                          [--reduce <field>=<value>:<reason> ...] [--refresh]
-npm run adopt:apply
+npm run adopt:apply [-- --owner <Owner> --name <name>]
 npm run adopt:rebind -- --owner <Owner> --name <name>
 npm run adopt:takeover -- --from <host>
 npm run transfer:prepare -- --from <Owner> --to <Owner> --name <name> [--name <name> ...]
@@ -369,7 +369,10 @@ npm run check:adoption
 
 - **`adopt:prepare` limits:** it refuses when it would leave more than 10 records not yet
   complete.
-- **`adopt:apply`:** takes no names; it selects every incomplete record.
+- **`adopt:apply`:** without options it selects every incomplete record. With `--owner` and
+  `--name`, both or neither, it acts on that one record only. A targeted run refuses a name
+  with no record (`InvalidOption`), and refuses with `AdoptionPending`, before any write,
+  while another repository's progress is `applying`.
 - **`adopt:takeover` and `transfer`:** they require an interactive terminal.
 - **`new-repository` and `new-project`:**
   - they keep their arguments and gain `--owner The-Running-Dev|AbsoluteZeroDev`, default
@@ -492,7 +495,7 @@ One error class, `AdoptionError`, with a `code`; no bare `Error` from new code.
 | `ReductionNotApproved` | prepare, `assertAdoptionPlan` | a weakening not listed in `--reduce` / the record | no | stop; owner lists it or changes the YAML |
 | `DefinitionDiffers` | prepare | YAML or record exists and differs from what this run would write | no | stop; owner reconciles by hand |
 | `TooManyPending` | prepare | more than 10 records would be incomplete | no | stop; apply the pending ones first |
-| `AdoptionPending` | `new-repository`, `new-project`, `adopt:record`, plain plan | an adoption record is not complete, or a progress file is `applying` | no | run `adopt:apply` first |
+| `AdoptionPending` | `new-repository`, `new-project`, `adopt:record`, plain plan, targeted `adopt:apply` | an adoption record is not complete, or a progress file is `applying` | no | run `adopt:apply` first |
 | `NotOnMain` | apply | `HEAD` ≠ `origin/main` or tracked files modified | no | stop |
 | `IdentityMismatch` | prepare, apply, transfer, check, `new-repository`, `adopt:record` | repository id ≠ recorded id, or `full_name` ≠ the expected owner/name; for `adopt:record`, GitHub's id ≠ the state's `repo_id`, or the `repositories` output names another owner or none | no | stop, report both |
 | `BaselineChanged` | apply, `initialiseMain` | live protection or branch facts differ from the snapshot or from the pre-plan read | no | skip the repository, keep classic; `adopt:prepare --refresh` and a new pull request |

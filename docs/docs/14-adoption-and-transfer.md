@@ -49,7 +49,7 @@ It then plans the adoption and refuses a plan that deletes, moves or reaches out
 - `--pin <check>=<app id>|any` settles a required check that two sources pin to different apps.
 - `--refresh` rewrites the definition, record and snapshot of a repository already prepared but not yet applied.
 
-**Apply, after the pull request merges.** Run `npm run adopt:apply` on the state host, from a clean checkout of `origin/main`. For each pending record it:
+**Apply, after the pull request merges.** Run `npm run adopt:apply` on the state host, from a clean checkout of `origin/main`. To act on one repository only, add `-- --owner <owner> --name <name>`: every other record is left as it is, and the run refuses with `AdoptionPending` while another repository's apply is stopped part way. For each pending record it:
 
 1. checks that GitHub still matches the snapshot;
 2. imports the repository and its `Main` ruleset, or creates the ruleset;
