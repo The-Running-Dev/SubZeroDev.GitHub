@@ -5,10 +5,11 @@
 //     On a branch: reads the repository and its protection into .adoption/snapshots/, writes
 //     repositories/<owner>/<repo>.yaml and the record in config/adoptions.json, and checks the import
 //     plan. Changes nothing on GitHub or in the state.
-//   adopt:apply
+//   adopt:apply [--owner <owner> --name <repo>]
 //     From origin/main, for every record not yet complete: compares GitHub with the snapshot,
 //     imports, verifies the Main ruleset, and only then removes classic protection on main.
-//     A stopped run is finished by running it again.
+//     A stopped run is finished by running it again. With --owner and --name it does this for
+//     that one record only, and refuses while another repository's apply is stopped.
 //   adopt:rebind -- --owner <owner> --name <repo>
 //     Records the new id of a Main ruleset that was deleted and recreated outside tofu.
 //   adopt:takeover -- --from <old host>|none
@@ -96,21 +97,26 @@ export function readProgress(root: string, owner: Owner, name: string): Progress
   return readJson<Progress>(progressPath(root, owner, name));
 }
 
+// The repositories whose apply stopped while it was importing: state may hold them already.
+function stoppedApplies(root: string): string[] {
+  return owners.flatMap((owner) => {
+    const dir = join(root, '.adoption', 'progress', owner);
+    if (!existsSync(dir)) return [];
+    return readdirSync(dir)
+      .filter((file) => file.endsWith('.json') && readJson<Progress>(join(dir, file))?.phase === 'applying')
+      .map((file) => `${owner}/${file.slice(0, -'.json'.length)}`);
+  });
+}
+
 // new-repository and new-project plan the whole configuration, so they wait until every
 // adoption is complete and none is half applied (AdoptionPending).
 export function assertNoAdoptionPending(root: string): void {
   const pending = readAdoptions(root).adoptions
     .filter((record) => readProgress(root, record.owner, record.name)?.phase !== 'complete')
     .map((record) => `${record.owner}/${record.name}`);
-  for (const owner of owners) {
-    const dir = join(root, '.adoption', 'progress', owner);
-    if (!existsSync(dir)) continue;
-    for (const file of readdirSync(dir).filter((entry) => entry.endsWith('.json'))) {
-      if (readJson<Progress>(join(dir, file))?.phase === 'applying') pending.push(`${owner}/${file.slice(0, -'.json'.length)}`);
-    }
-  }
+  pending.push(...stoppedApplies(root));
   const names = [...new Set(pending)];
-  if (names.length) fail('AdoptionPending', `adoptions not complete: ${names.join(', ')}; run adopt:apply first.`);
+  if (names.length) fail('AdoptionPending', `adoptions not complete: ${names.join(', ')}; finish each with adopt:apply --owner <owner> --name <name>, authorized on its own.`);
 }
 
 function stateSerial(root: string): number | null {
@@ -455,20 +461,38 @@ function rulesetIdFromState(tofu: Tofu, name: string): number {
   return id;
 }
 
-export function applyAdoptions(ctx: Context, machine: Machine = defaultMachine()): ApplyReport[] {
-  const session = begin(ctx, []);
+// The one record a targeted apply is authorized to act on, matched by exact owner and name.
+export interface ApplyTarget { owner: Owner; name: string }
+
+// Refuses before anything is touched: a target without a record, and another repository
+// whose stopped apply would have to be finished first, which this run was not asked to do.
+function targetRecord(root: string, records: AdoptionRecord[], { owner, name }: ApplyTarget): AdoptionRecord {
+  const record = records.find((entry) => entry.owner === owner && entry.name === name);
+  if (!record) fail('InvalidOption', `${owner}/${name} has no adoption record.`);
+  if (readProgress(root, owner, name)?.phase === 'complete') return record;
+  const others = stoppedApplies(root).filter((other) => other !== `${owner}/${name}`);
+  if (others.length) {
+    fail('AdoptionPending', `${others.join(', ')} stopped while applying and needs its own authorization; finish it with adopt:apply --owner <owner> --name <name> before ${owner}/${name}.`);
+  }
+  return record;
+}
+
+export function applyAdoptions(ctx: Context, machine: Machine = defaultMachine(), target?: ApplyTarget): ApplyReport[] {
+  if (target) assertName(target.name);
+  const session = begin(ctx, target ? [target.name] : []);
   const lock = acquireRunLock(ctx.root, 'adopt:apply', machine, ctx.log);
   try {
     assertOnMain(ctx);
+    const records = readAdoptions(ctx.root).adoptions;
+    const selected = target ? [targetRecord(ctx.root, records, target)] : records;
     removeLeftovers(ctx.root, ctx.log);
     const tofu = tofuRunner(ctx, session.token);
     const reports: ApplyReport[] = [];
     // A run cut short while applying may have left its repository in state. Every other
     // record's plan leaves it out and so plans to destroy it, which the guard refuses; it
     // goes first.
-    const records = readAdoptions(ctx.root).adoptions;
     const stopped = (record: AdoptionRecord) => readProgress(ctx.root, record.owner, record.name)?.phase === 'applying';
-    for (const record of [...records.filter(stopped), ...records.filter((record) => !stopped(record))]) {
+    for (const record of [...selected.filter(stopped), ...selected.filter((record) => !stopped(record))]) {
       reports.push(applyOne(ctx, record, session, tofu));
     }
     return reports;
@@ -618,7 +642,7 @@ export const cliOptions = {
     owner: { type: 'string' }, name: { type: 'string', multiple: true }, pin: { type: 'string', multiple: true },
     reduce: { type: 'string', multiple: true }, refresh: { type: 'boolean' },
   },
-  apply: {},
+  apply: { owner: { type: 'string' }, name: { type: 'string' } },
   rebind: { owner: { type: 'string' }, name: { type: 'string' } },
   takeover: { from: { type: 'string' } },
 } as const;
@@ -658,8 +682,12 @@ export function run(args: string[], ctx: Context = defaultContext(), machine: Ma
       return;
     }
     case 'apply': {
-      parseOptions(cliOptions.apply, rest);
-      const reports = applyAdoptions(ctx, machine);
+      const values = parseOptions(cliOptions.apply, rest);
+      // Either both or neither: half a target must never widen to every record.
+      const target = values.owner === undefined && values.name === undefined
+        ? undefined
+        : { owner: ownerOption(values.owner), name: requiredOption(values.name, 'name') };
+      const reports = applyAdoptions(ctx, machine, target);
       ctx.log.info(JSON.stringify(reports, null, 2));
       const failed = reports.filter((report): report is ApplyReport & { result: 'BaselineChanged' | 'VerifyFailed' } => report.result === 'BaselineChanged' || report.result === 'VerifyFailed');
       if (failed.length) {

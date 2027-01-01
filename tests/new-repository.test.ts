@@ -766,7 +766,7 @@ describe('createRepository on the state host (S2.6, S2.7, S2.10)', () => {
     writeJson(join(root, 'config', 'adoptions.json'), { preexisting: [], adoptions: [record('SubZeroDev.Infra'), record('SubZeroDev.Done')] });
     writeJson(join(root, '.adoption', 'progress', 'AbsoluteZeroDev', 'SubZeroDev.Infra.json'), progress('verified'));
     writeJson(join(root, '.adoption', 'progress', 'AbsoluteZeroDev', 'SubZeroDev.Done.json'), progress('complete'));
-    assert.throws(() => create(), { message: 'AdoptionPending: adoptions not complete: AbsoluteZeroDev/SubZeroDev.Infra; run adopt:apply first.' });
+    assert.throws(() => create(), { message: 'AdoptionPending: adoptions not complete: AbsoluteZeroDev/SubZeroDev.Infra; finish each with adopt:apply --owner <owner> --name <name>, authorized on its own.' });
     assert.deepEqual(mock.calls, []);
     assert.ok(!existsSync(definition));
     assert.ok(!existsSync(join(root, '.adoption', 'run.lock')));
@@ -997,7 +997,7 @@ describe('new-repository.ts command line', () => {
   test('prints its capabilities', () => {
     const result = spawnSync(process.execPath, [script, '--capabilities'], { encoding: 'utf8' });
     assert.equal(result.status, 0);
-    assert.equal(result.stdout, '{"targetScoped":true,"owners":["The-Running-Dev","AbsoluteZeroDev"],"npmPublish":true,"adoptFolder":true,"adoptBranch":true}\n');
+    assert.equal(result.stdout, '{"targetScoped":true,"owners":["The-Running-Dev","AbsoluteZeroDev"],"npmPublish":true,"adoptFolder":true,"adoptBranch":true,"adoptApplyTarget":true}\n');
   });
 
   test('refuses an --owner that is neither owner, naming both, and writes nothing (S8.4)', (t) => {

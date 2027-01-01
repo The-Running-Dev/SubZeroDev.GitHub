@@ -492,7 +492,7 @@ describe('createProject end to end, with GitHub stood in for', () => {
     };
     writeFileSync(join(root, 'config', 'adoptions.json'), JSON.stringify({ preexisting: [], adoptions: [record] }));
     assert.throws(() => create({ language: 'node', skipValidation: true }),
-      { message: 'AdoptionPending: adoptions not complete: AbsoluteZeroDev/SubZeroDev.Infra; run adopt:apply first.' });
+      { message: 'AdoptionPending: adoptions not complete: AbsoluteZeroDev/SubZeroDev.Infra; finish each with adopt:apply --owner <owner> --name <name>, authorized on its own.' });
     assert.deepEqual(mock.calls, []);
     assert.ok(!existsSync(project));
     assert.ok(!existsSync(join(root, '.adoption', 'run.lock')));

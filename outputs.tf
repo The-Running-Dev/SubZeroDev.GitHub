@@ -44,7 +44,7 @@ output "repositories" {
   # repository may already be in state, and a plain plan would not see it.
   precondition {
     condition     = length(var.adopt) > 0 || length(local.stopped) == 0
-    error_message = "An adoption stopped while applying: ${join(", ", local.stopped)}. Run `npm run adopt:apply`."
+    error_message = "An adoption stopped while applying: ${join(", ", local.stopped)}. Finish each with `npm run adopt:apply -- --owner <owner> --name <name>`, authorized on its own."
   }
 
   precondition {
